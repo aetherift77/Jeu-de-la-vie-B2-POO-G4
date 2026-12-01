@@ -1,1 +1,8 @@
-
+build/
+jeu_de_la_vie
+tests_unitaires
+NOTES_PHASES_*.md
+*_out/
+.vscode/
+*.o
+*.d
