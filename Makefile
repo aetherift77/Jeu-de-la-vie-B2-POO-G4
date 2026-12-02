@@ -1,8 +1,8 @@
 # Makefile du jeu de la vie
 #   make test   -> compile et lance les tests unitaires
 #   make clean  -> supprime les fichiers compilés
-# Le programme principal (cible jeu_de_la_vie) arrive en phase 3,
-# avec main.cpp, GestionnaireFichier et les vues.
+#   make        -> compile le jeu et les tests
+# Lancer le jeu : ./jeu_de_la_vie exemples/glider.txt console 4
 
 CXX      ?= g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -pedantic -O2
@@ -12,17 +12,25 @@ LIBS_SFML := -lsfml-graphics -lsfml-window -lsfml-system
 BUILD := build
 
 SRC_METIER := $(wildcard src/metier/*.cpp)
+SRC_IO     := $(wildcard src/io/*.cpp)
 SRC_TESTS  := $(wildcard tests/*.cpp)
 
 OBJ_METIER := $(SRC_METIER:%.cpp=$(BUILD)/%.o)
+OBJ_IO     := $(SRC_IO:%.cpp=$(BUILD)/%.o)
 OBJ_TESTS  := $(SRC_TESTS:%.cpp=$(BUILD)/%.o)
+OBJ_MAIN   := $(BUILD)/src/main.o
 
 .PHONY: all test clean
 
-all: tests_unitaires
+all: jeu_de_la_vie tests_unitaires
+
+# Mode console uniquement pour l'instant : pas encore besoin de SFML.
+# ($(LIBS_SFML) sera ajouté ici avec le mode graphique.)
+jeu_de_la_vie: $(OBJ_METIER) $(OBJ_IO) $(OBJ_MAIN)
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
 # Les tests n'ont pas besoin de SFML : le métier en est indépendant.
-tests_unitaires: $(OBJ_METIER) $(OBJ_TESTS)
+tests_unitaires: $(OBJ_METIER) $(OBJ_IO) $(OBJ_TESTS)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 test: tests_unitaires
@@ -34,6 +42,6 @@ $(BUILD)/%.o: %.cpp
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 clean:
-	rm -rf $(BUILD) tests_unitaires jeu_de_la_vie
+	rm -rf $(BUILD) tests_unitaires jeu_de_la_vie *_out
 
--include $(OBJ_METIER:.o=.d) $(OBJ_TESTS:.o=.d)
+-include $(OBJ_METIER:.o=.d) $(OBJ_IO:.o=.d) $(OBJ_TESTS:.o=.d) $(OBJ_MAIN:.o=.d)
