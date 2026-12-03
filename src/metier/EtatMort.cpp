@@ -1,4 +1,4 @@
-#include "EtatMort.h"
+#include "metier/EtatMort.h"
 
 bool EtatMort::estVivante() const {
     return false;

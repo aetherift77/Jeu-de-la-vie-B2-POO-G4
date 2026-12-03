@@ -1,7 +1,7 @@
 #ifndef TESTS_UNITAIRES_H
 #define TESTS_UNITAIRES_H
 
-#include "../src/metier/Grille.h"
+#include "metier/Grille.h"
 
 #include <memory>
 #include <string>
@@ -26,6 +26,7 @@ private:
     static void testsGrille();
     static void testsMotifs();
     static void testsJeu();
+    static void testsFabrique();
 
     static int nbReussis;
     static int nbEchecs;

@@ -1,9 +1,9 @@
-#ifndef ETAT_VIVANT_H
-#define ETAT_VIVANT_H
+#ifndef ETAT_MORT_H
+#define ETAT_MORT_H
 
-#include "EtatCellule.h"
+#include "metier/EtatCellule.h"
 
-class EtatVivant : public EtatCellule {
+class EtatMort : public EtatCellule {
 public:
     bool estVivante() const override;
     char versCaractere() const override;

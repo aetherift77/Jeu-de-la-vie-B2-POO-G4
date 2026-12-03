@@ -1,8 +1,8 @@
 #ifndef GRILLE_H
 #define GRILLE_H
 
-#include "Cellule.h"
-#include "Regle.h"
+#include "metier/Cellule.h"
+#include "metier/Regle.h"
 
 #include <memory>
 #include <vector>

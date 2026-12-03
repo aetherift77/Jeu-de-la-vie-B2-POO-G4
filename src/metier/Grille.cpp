@@ -1,5 +1,5 @@
-#include "Grille.h"
-#include "EtatMort.h"
+#include "metier/Grille.h"
+#include "metier/EtatMort.h"
 
 #include <stdexcept>
 #include <string>

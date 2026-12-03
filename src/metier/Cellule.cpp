@@ -1,4 +1,4 @@
-#include "Cellule.h"
+#include "metier/Cellule.h"
 
 #include <stdexcept>
 #include <utility>
@@ -29,4 +29,8 @@ bool Cellule::appliquerEtatSuivant() {
 
 bool Cellule::estObstacle() const {
     return false;
+}
+
+char Cellule::versCaractere() const {
+    return etat->versCaractere();
 }

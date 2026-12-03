@@ -1,7 +1,8 @@
 #ifndef GESTIONNAIRE_FICHIER_H
 #define GESTIONNAIRE_FICHIER_H
 
-#include "../metier/Grille.h"
+#include "metier/FabriqueCellule.h"
+#include "metier/Grille.h"
 
 #include <memory>
 #include <stdexcept>
@@ -16,19 +17,27 @@ public:
 
 class GestionnaireFichier {
 public:
+    // La fabrique dit quels codes de cellule sont acceptés dans les fichiers.
+    // Par défaut : '0' (morte) et '1' (vivante).
+    explicit GestionnaireFichier(FabriqueCellule fabrique = FabriqueCellule());
+
     // Lit un fichier au format :
     //   ligne 1     : nbLignes nbColonnes
-    //   lignes 2..  : nbLignes lignes de nbColonnes valeurs 0 ou 1 séparées par des espaces
+    //   lignes 2..  : nbLignes lignes de nbColonnes codes séparés par des espaces
+    // Chaque code doit être connu de la fabrique (0 et 1 par défaut).
     // Lève ErreurFichier si le fichier est absent ou mal formé.
-    static std::unique_ptr<Grille> chargerGrille(const std::string& chemin);
+    std::unique_ptr<Grille> chargerGrille(const std::string& chemin) const;
 
-    // Écrit la grille au même format que l'entrée.
-    static void sauvegarderGrille(const Grille& grille, const std::string& chemin);
+    // Écrit la grille au même format que l'entrée (code de chaque cellule).
+    void sauvegarderGrille(const Grille& grille, const std::string& chemin) const;
 
     // Crée (si besoin) le dossier <nom_du_fichier>_out dans le dossier courant,
     // en retire les anciens fichiers iteration_*.txt, et renvoie son chemin.
     // Ex. : "exemples/glider.txt" -> "glider_out".
     static std::string creerDossierSortie(const std::string& cheminEntree);
+
+private:
+    FabriqueCellule fabrique;
 };
 
 #endif
