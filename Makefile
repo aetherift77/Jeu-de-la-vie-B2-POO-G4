@@ -33,13 +33,12 @@ TOUS_LES_OBJ := $(OBJ_METIER) $(OBJ_IO) $(OBJ_IHM) $(OBJ_CONTROLE) $(OBJ_TESTS) 
 
 all: jeu_de_la_vie tests_unitaires
 
-# Mode console uniquement pour l'instant : pas encore besoin de SFML.
-# ($(LIBS_SFML) sera ajouté ici avec le mode graphique, en phase 4.)
+# Le jeu complet : seul le mode graphique (src/ihm/VueGraphique.cpp) a besoin de SFML.
 jeu_de_la_vie: $(OBJ_METIER) $(OBJ_IO) $(OBJ_IHM) $(OBJ_CONTROLE) $(OBJ_MAIN)
-	$(CXX) $(CXXFLAGS) $^ -o $@
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LIBS_SFML)
 
-# Les tests n'ont pas besoin de SFML : le métier en est indépendant.
-tests_unitaires: $(OBJ_METIER) $(OBJ_IO) $(OBJ_TESTS)
+# Les tests n'ont pas besoin de SFML : le métier et la Simulation en sont indépendants.
+tests_unitaires: $(OBJ_METIER) $(OBJ_IO) $(OBJ_CONTROLE) $(OBJ_TESTS)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 test: tests_unitaires

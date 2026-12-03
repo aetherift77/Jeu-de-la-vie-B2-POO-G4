@@ -27,6 +27,7 @@ private:
     static void testsMotifs();
     static void testsJeu();
     static void testsFabrique();
+    static void testsSimulation();
 
     static int nbReussis;
     static int nbEchecs;

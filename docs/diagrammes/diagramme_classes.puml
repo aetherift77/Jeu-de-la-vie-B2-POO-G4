@@ -1,5 +1,5 @@
 @startuml diagramme_classes
-title <b>Jeu de la vie — Diagramme de classes</b>\n<size:11>Classes jaunes «extension» = bonus prévus (grille torique, obstacles, motifs). La logique métier ne dépend jamais de SFML.</size>
+title <b>Jeu de la vie — Diagramme de classes</b>\n<size:11>Classes jaunes «extension» = bonus prévus (grille torique, obstacles, motifs). La logique métier ne dépend jamais de SFML : seule VueGraphique l'utilise.</size>
 
 ' ---- Style : proche du diagramme d'origine ----
 hide circle
@@ -40,10 +40,15 @@ package "Contrôle" {
     - vue : unique_ptr<IVue>
     - nbIterationsMax : int
     - delaiMs : int
+    - enPause : bool
+    - unPasDemande : bool
     + Simulation(jeu : Jeu, vue : unique_ptr<IVue>, nbIterationsMax : int)
     + lancer() : void
     + setDelai(ms : int) : void
     + getDelai() const : int
+    + basculerPause() : void
+    + estEnPause() const : bool
+    + demanderUnPas() : void
     + estTerminee() const : bool
     + ajouterMotif(motif : const Motif&, l : int, c : int) : void  «extension»
   }
@@ -72,11 +77,19 @@ package "Présentation (IHM)" {
   class VueGraphique {
     - fenetre : sf::RenderWindow
     - tailleCellule : int
+    - sommets : sf::VertexArray
+    - iteration : int
+    - delaiMs : int
+    - enPause : bool
     + VueGraphique(nbLignes : int, nbColonnes : int, tailleCellule : int)
     + afficher(jeu : const Jeu&) : void
     + gererEvenements(simulation : Simulation&) : void
     + estOuverte() const : bool
     + terminer(jeu : const Jeu&) : void
+    + {static} tailleCelluleConseillee(nbLignes : int, nbColonnes : int) : int
+    - dessiner(grille : const Grille&) : void
+    - mettreAJourTitre(etat : const string&) : void
+    - couleur(cellule : const Cellule&) const : sf::Color
   }
 }
 
@@ -181,6 +194,7 @@ Simulation *-- "1" IVue
 IVue <|.. VueConsole
 IVue <|.. VueGraphique
 IVue ..> Jeu : lit
+VueGraphique ..> Simulation : pilote (pause, vitesse, pas à pas)
 VueConsole *-- "1" GestionnaireFichier
 GestionnaireFichier *-- "1" FabriqueCellule
 GestionnaireFichier ..> Grille : crée
