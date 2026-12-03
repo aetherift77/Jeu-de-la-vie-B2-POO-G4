@@ -130,9 +130,7 @@ verifier(testerGrille(grilleDepuis({"000", "111", "000"}),
          "le blinker en 3x3 pivote");
 ```
 
-## Phase 3 – Mode console (en cours de relecture)
-
-Cette partie n'est pas encore fusionnée dans `main` : le code se trouve sur la branche `phase-3-mode-console`.
+## Phase 3 – Mode console
 
 ### Ce qui est ajouté
 
