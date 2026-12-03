@@ -1,5 +1,7 @@
 #include "tests/TestsUnitaires.h"
 
+#include "controle/Simulation.h"
+#include "ihm/IVue.h"
 #include "metier/Cellule.h"
 #include "metier/EtatMort.h"
 #include "metier/EtatVivant.h"
@@ -20,6 +22,30 @@ public:
     CelluleSpeciale() : Cellule(std::make_unique<EtatMort>()) {}
     bool estObstacle() const override { return true; }
     char versCaractere() const override { return 'X'; }
+};
+
+// Vue factice (« doublure de test ») : elle n'affiche rien, elle compte
+// seulement les appels. Elle permet de tester Simulation sans console ni fenêtre,
+// ce qui n'est possible que parce que Simulation ne dépend que de l'interface IVue.
+class VueFactice : public IVue {
+public:
+    explicit VueFactice(int fermerApres = -1) : fermerApresNbAffichages(fermerApres) {}
+    void afficher(const Jeu&) override { ++nbAffichages; }
+    void gererEvenements(Simulation&) override {}
+    bool estOuverte() const override {
+        return fermerApresNbAffichages < 0 || nbAffichages < fermerApresNbAffichages;
+    }
+    void terminer(const Jeu& jeu) override {
+        ++nbTerminer;
+        iterationFinale = jeu.getIteration();
+    }
+
+    int nbAffichages = 0;
+    int nbTerminer = 0;
+    int iterationFinale = -1;
+
+private:
+    int fermerApresNbAffichages;
 };
 
 }  // namespace
@@ -92,6 +118,8 @@ void TestsUnitaires::testsRegle() {
     verifier(regle.calculerEtatSuivant(vivant, 3)->estVivante(), "une vivante avec 3 voisines survit");
     verifier(!regle.calculerEtatSuivant(vivant, 1)->estVivante(), "une vivante avec 1 voisine meurt");
     verifier(!regle.calculerEtatSuivant(vivant, 4)->estVivante(), "une vivante avec 4 voisines meurt");
+    verifier(!regle.calculerEtatSuivant(vivant, 0)->estVivante(), "une vivante avec 0 voisine meurt");
+    verifier(!regle.calculerEtatSuivant(vivant, 8)->estVivante(), "une vivante avec 8 voisines meurt");
 }
 
 void TestsUnitaires::testsGrille() {
@@ -208,6 +236,61 @@ void TestsUnitaires::testsFabrique() {
     verifier(refuse, "un code deja utilise ne peut pas etre redefini");
 }
 
+void TestsUnitaires::testsSimulation() {
+    std::cout << "Simulation (avec une vue factice)\n";
+
+    // Le blinker ne se stabilise jamais : on va jusqu'au maximum.
+    auto vue = std::make_unique<VueFactice>();
+    VueFactice* espion = vue.get();  // la Simulation possède la vue ; on garde juste un regard dessus
+    Simulation blinker(Jeu(grilleDepuis({"00000", "00000", "01110", "00000", "00000"}),
+                           std::make_unique<RegleConway>()),
+                       std::move(vue), 5);
+    blinker.lancer();
+    verifier(espion->nbAffichages == 6 && espion->iterationFinale == 5 && espion->nbTerminer == 1,
+             "s'arrete au maximum : 1 affichage initial + 5 iterations, puis terminer()");
+
+    // Le bloc est stable dès la première itération.
+    vue = std::make_unique<VueFactice>();
+    espion = vue.get();
+    Simulation bloc(Jeu(grilleDepuis({"0000", "0110", "0110", "0000"}), std::make_unique<RegleConway>()),
+                    std::move(vue), 100);
+    bloc.lancer();
+    verifier(espion->iterationFinale == 1 && bloc.estTerminee(), "s'arrete des que la grille est stable");
+
+    // L'utilisateur ferme la vue après 3 affichages.
+    vue = std::make_unique<VueFactice>(3);
+    espion = vue.get();
+    Simulation fermee(Jeu(grilleDepuis({"00000", "00000", "01110", "00000", "00000"}),
+                          std::make_unique<RegleConway>()),
+                      std::move(vue), 100);
+    fermee.lancer();
+    verifier(espion->iterationFinale == 2 && espion->nbTerminer == 1, "s'arrete quand la vue est fermee");
+
+    // Pause, pas à pas et délai.
+    Simulation reglages(Jeu(grilleDepuis({"0000", "0110", "0110", "0000"}), std::make_unique<RegleConway>()),
+                        std::make_unique<VueFactice>(), 10);
+    reglages.basculerPause();
+    bool pauseOk = reglages.estEnPause();
+    reglages.basculerPause();
+    verifier(pauseOk && !reglages.estEnPause(), "la pause s'active et se desactive");
+
+    bool refuse = false;
+    try {
+        reglages.setDelai(-1);
+    } catch (const std::invalid_argument&) {
+        refuse = true;
+    }
+    verifier(refuse, "un delai negatif est refuse");
+
+    refuse = false;
+    try {
+        Simulation sansVue(Jeu(grilleDepuis({"0"}), std::make_unique<RegleConway>()), nullptr, 10);
+    } catch (const std::invalid_argument&) {
+        refuse = true;
+    }
+    verifier(refuse, "une simulation sans vue est refusee");
+}
+
 void TestsUnitaires::lancerTous() {
     nbReussis = 0;
     nbEchecs = 0;
@@ -216,6 +299,7 @@ void TestsUnitaires::lancerTous() {
     testsMotifs();
     testsJeu();
     testsFabrique();
+    testsSimulation();
     std::cout << "\n" << nbReussis << " test(s) reussi(s), " << nbEchecs << " echec(s)\n";
 }
 

@@ -1,0 +1,46 @@
+@startuml diagramme_activite_programme
+title <b>Jeu de la vie — Diagramme d'activité : exécution du programme</b>
+
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #333333
+}
+skinparam ArrowColor #333333
+
+start
+:Lire les arguments\n(fichier, mode, nbIterations, delaiMs);
+if (Arguments valides ?) then (non)
+  :Afficher l'erreur et l'usage;
+  stop
+endif
+:Charger la grille (GestionnaireFichier);
+if (Fichier lisible et bien formé ?) then (non)
+  :Afficher l'erreur\n(fichier, ligne, cause);
+  stop
+endif
+if (Mode ?) then (graphique)
+  :Créer VueGraphique\n(fenêtre SFML);
+else (console)
+  :Créer le dossier <nom>_out;
+  :Créer VueConsole\n(animée si terminal et grille ≤ 60 × 100);
+endif
+:Créer Jeu (grille + RegleConway)\npuis Simulation (jeu + vue);
+:Afficher l'état initial;
+while (Vue ouverte, grille non stable\net itération < max ?) is (oui)
+  :Traiter les événements de la vue\n(pause, vitesse, pas à pas, fermeture);
+  if (Pas en pause et délai écoulé,\nou pas à pas demandé ?) then (oui)
+    :Passe 1 : calculer l'état suivant\nde chaque cellule;
+    :Passe 2 : appliquer tous les\nnouveaux états;
+    :Afficher\n(console : écrire iteration_k.txt) ;
+  else (non)
+    :Attendre au plus 10 ms;
+  endif
+endwhile (non)
+:Terminer la vue\n(bilan console, ou fenêtre ouverte jusqu'à Échap);
+stop
+@enduml

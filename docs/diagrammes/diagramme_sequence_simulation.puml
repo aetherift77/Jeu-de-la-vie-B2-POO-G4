@@ -1,0 +1,71 @@
+@startuml diagramme_sequence_simulation
+title <b>Jeu de la vie — Diagramme de séquence : lancement et boucle de simulation</b>\n<size:11>Exemple : ./jeu_de_la_vie glider.txt graphique (même déroulé en console, avec VueConsole à la place de VueGraphique)</size>
+
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam sequence {
+  ArrowColor #333333
+  LifeLineBorderColor #888888
+  ParticipantBorderColor #333333
+  ParticipantBackgroundColor #FFFFFF
+  ParticipantFontStyle bold
+  ActorBorderColor #333333
+  ActorBackgroundColor #FFFFFF
+  GroupBorderColor #888888
+  GroupHeaderFontStyle bold
+}
+autonumber
+
+actor Utilisateur
+participant "main" as Main
+participant ":GestionnaireFichier" as GF
+participant ":VueGraphique" as Vue
+participant ":Simulation" as Sim
+participant ":Jeu" as Jeu
+participant ":Grille" as Grille
+
+Utilisateur -> Main : ./jeu_de_la_vie glider.txt graphique
+Main -> GF : chargerGrille("glider.txt")
+GF --> Main : grille
+create Vue
+Main -> Vue : VueGraphique(nbLignes, nbColonnes, tailleCellule)
+create Jeu
+Main -> Jeu : Jeu(grille, RegleConway)
+create Sim
+Main -> Sim : Simulation(jeu, vue, nbIterationsMax)
+Main -> Sim : setDelai(100)
+Main -> Sim : lancer()
+
+Sim -> Vue : afficher(jeu)
+note right of Vue : état initial
+
+loop tant que vue ouverte, grille non stable et itération < max
+  Sim -> Vue : gererEvenements(simulation)
+  opt touche pressée
+    Utilisateur -> Vue : Espace / Haut / Bas / N / Échap
+    Vue -> Sim : basculerPause() / setDelai(ms) / demanderUnPas()
+  end
+  alt (pas en pause et délai écoulé) ou pas à pas demandé
+    Sim -> Jeu : iterer()
+    Jeu -> Grille : calculerGenerationSuivante(regle)
+    note right of Grille
+      passe 1 : preparerEtatSuivant() pour chaque cellule
+      passe 2 : appliquerEtatSuivant() pour chaque cellule
+    end note
+    Grille --> Jeu : aChange
+    Jeu --> Sim : aChange
+    Sim -> Vue : afficher(jeu)
+    Vue -> Jeu : getGrille()
+    Jeu --> Vue : grille (lecture seule)
+  else sinon
+    Sim -> Sim : courte attente (10 ms au plus)
+  end
+end
+
+Sim -> Vue : terminer(jeu)
+note right of Vue : la fenêtre reste ouverte\njusqu'à Échap ou fermeture
+Utilisateur -> Vue : Échap
+Vue --> Sim
+Sim --> Main
+@enduml

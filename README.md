@@ -13,14 +13,22 @@ Chaque cellule a 8 voisines (horizontales, verticales et diagonales). Pour l'ins
 
 ## Compiler et lancer les tests
 
-Il faut `g++` (ou `clang++`) et `make`.
+Il faut `g++` (ou `clang++`), `make` et la bibliothèque **SFML 2.5 ou 2.6** pour le mode graphique :
+
+```bash
+sudo apt-get install g++ make libsfml-dev
+```
+
+Vérifier la version installée : `dpkg -l | grep sfml` (il faut 2.5 ou 2.6 ; la 3.x a une autre interface).
 
 Le binôme travaille sur deux environnements différents :
 
 - l'un sous **WSL** (Linux intégré à Windows) ;
 - l'autre sur une **VM Debian** (VirtualBox).
 
-Le code n'utilise que du C++17 standard et une fonction POSIX (`isatty`), disponibles dans les deux. Il doit compiler sans avertissement et passer tous les tests sur les deux machines avant chaque fusion dans `main`.
+Le code n'utilise que du C++17 standard, une fonction POSIX (`isatty`) et SFML, disponibles dans les deux. Il doit compiler sans avertissement et passer tous les tests sur les deux machines avant chaque fusion dans `main`.
+
+**Fenêtre graphique sous WSL** : sous Windows 11, WSL affiche directement les fenêtres Linux (WSLg). Sous Windows 10, il faut un serveur X (par exemple VcXsrv). Sur la VM Debian, il faut une session graphique et les Additions invité VirtualBox pour un affichage fluide.
 
 ```bash
 make          # compile le jeu (./jeu_de_la_vie) et les tests (./tests_unitaires)
@@ -31,8 +39,42 @@ make clean    # supprime build/, les exécutables et les dossiers *_out
 Si tout va bien, `make test` se termine par :
 
 ```
-28 test(s) reussi(s), 0 echec(s)
+36 test(s) reussi(s), 0 echec(s)
 ```
+
+## Lancer le jeu
+
+```bash
+./jeu_de_la_vie <fichier> [mode] [nbIterations] [delaiMs]
+
+./jeu_de_la_vie exemples/glider.txt                      # console, 100 itérations max
+./jeu_de_la_vie exemples/glider.txt console 4            # console, 4 itérations
+./jeu_de_la_vie exemples/canon_gosper.txt graphique      # fenêtre SFML
+./jeu_de_la_vie exemples/canon_gosper.txt graphique 1000 30   # 1000 itérations max, 30 ms entre deux
+```
+
+| Argument | Rôle | Par défaut |
+|---|---|---|
+| `fichier` | grille de départ | obligatoire |
+| `mode` | `console` ou `graphique` | `console` |
+| `nbIterations` | nombre maximal d'itérations (entier > 0) | 100 |
+| `delaiMs` | pause entre deux itérations, en ms | graphique : 100 ; console animée : 150 ; sinon 0 |
+
+**Mode console** : une sortie par itération dans `<nom_du_fichier>_out/iteration_<k>.txt`. Si la sortie est un terminal et que la grille tient à l'écran (60 × 100 au maximum), la grille est aussi animée dans le terminal.
+
+**Mode graphique** : la simulation démarre dès l'ouverture de la fenêtre.
+
+| Touche | Action |
+|---|---|
+| Espace | pause / reprise |
+| Haut | plus rapide (délai divisé par 2, 10 ms minimum) |
+| Bas | plus lent (délai multiplié par 2, 2000 ms maximum) |
+| N | une itération (en pause) |
+| Échap | quitter |
+
+Le titre de la fenêtre affiche l'itération, le délai et l'état (PAUSE, STABLE, TERMINE). Quand la grille est stable ou que le maximum est atteint, la fenêtre reste ouverte sur la dernière grille jusqu'à Échap.
+
+![Mode graphique : canon de Gosper](docs/capture_graphique.png)
 
 `make test` renvoie un code d'erreur dès qu'un test échoue, ce qui permet de s'en servir dans un script.
 
@@ -43,7 +85,7 @@ Si tout va bien, `make test` se termine par :
 include/            tous les fichiers d'en-tête (.h), un dossier par module
   metier/             logique du jeu (aucune dépendance à l'affichage ni à SFML)
   io/                 lecture et écriture des fichiers
-  ihm/                vues (console ; graphique en phase 4)
+  ihm/                vues : console, graphique (SFML)
   controle/           Simulation, qui pilote le jeu et la vue
   tests/              TestsUnitaires
 src/                tous les fichiers source (.cpp), même découpage, plus main.cpp
@@ -98,25 +140,37 @@ Un oscillateur comme le blinker n'est jamais « stable » au sens du code : il c
 - **`Jeu`** possède la grille et la règle, compte les itérations et sait si la grille est stable.
 - **`FabriqueCellule`** associe un code de fichier (`'0'`, `'1'`...) à une fonction qui crée la bonne cellule. C'est le point d'entrée pour ajouter un type de cellule.
 - **`GestionnaireFichier`** lit et écrit les grilles. Il demande à sa fabrique si un code est valide et quelle cellule créer ; pour écrire, il utilise `Cellule::versCaractere()`.
-- **`IVue`** est l'interface commune aux vues : `afficher()`, `gererEvenements()`, `estOuverte()`, `terminer()`. **`VueConsole`** l'implémente : elle écrit un fichier par itération et, dans un terminal, anime la grille sur place. `VueGraphique` (SFML) l'implémentera en phase 4.
-- **`Simulation`** contient la boucle principale : elle fait avancer le `Jeu` et prévient la vue. Elle ne connaît que `IVue`, pas la vue réelle.
+- **`IVue`** est l'interface commune aux vues : `afficher()`, `gererEvenements()`, `estOuverte()`, `terminer()`. **`VueConsole`** l'implémente : elle écrit un fichier par itération et, dans un terminal, anime la grille sur place. **`VueGraphique`** l'implémente aussi : elle dessine la grille dans une fenêtre SFML et traduit le clavier en ordres pour la `Simulation`. C'est la seule classe du projet qui dépend de SFML.
+- **`Simulation`** contient la boucle principale : elle fait avancer le `Jeu` au rythme du délai, gère la pause et le pas à pas, et prévient la vue. Elle ne connaît que `IVue`, pas la vue réelle.
 - **`TestsUnitaires`** regroupe tous les tests (voir plus bas).
 
 ## Diagrammes
 
-Les diagrammes correspondent au code actuel. 
+Les diagrammes correspondent au code actuel. Les sources PlantUML (`.puml`) sont à côté des images : `plantuml -tpng docs/diagrammes/*.puml` les régénère.
 
 ### Diagramme de classes
 
 ![Diagramme de classes](docs/diagrammes/diagramme_classes.png)
 
-### Diagramme de séquence
+### Diagramme de séquence : lancement et boucle de simulation
+
+Il montre le déroulé complet d'une exécution en mode graphique : chargement du fichier, création de la vue, du jeu et de la simulation, puis la boucle (événements clavier, itération en deux passes, affichage) jusqu'à la fin. Le mode console suit le même déroulé avec `VueConsole`.
+
+![Diagramme de séquence de la simulation](docs/diagrammes/diagramme_sequence_simulation.png)
+
+### Diagramme de séquence : test unitaire
 
 Il montre ce qui se passe quand on appelle `TestsUnitaires::testerGrille()` : le jeu est itéré n fois, chaque itération faisant les deux passes, puis on compare la grille obtenue à la grille attendue.
 
 ![Diagramme de séquence](docs/diagrammes/diagramme_sequence.png)
 
-### Diagramme d'activité
+### Diagramme d'activité : exécution du programme
+
+Il décrit le programme de bout en bout : vérification des arguments et du fichier, choix de la vue, boucle de simulation (pause, délai, deux passes) et fin.
+
+![Diagramme d'activité du programme](docs/diagrammes/diagramme_activite_programme.png)
+
+### Diagramme d'activité : `Jeu::executer()`
 
 Il détaille `Jeu::executer()` : les deux passes et la condition d'arrêt.
 
@@ -143,20 +197,24 @@ static bool TestsUnitaires::testerGrille(std::unique_ptr<Grille> initiale,
 
 Elle fait évoluer la grille initiale `nbIterations` fois, puis la compare à la grille attendue. En cas d'échec, elle affiche les deux grilles pour qu'on voie tout de suite la différence.
 
-Les 28 tests sont répartis en cinq groupes :
+Les 36 tests sont répartis en six groupes :
 
 | Groupe | Ce qui est vérifié |
 |---|---|
-| Règle de Conway | naissance, survie, mort par isolement et par surpopulation |
+| Règle de Conway | naissance, survie, mort par isolement (0 et 1 voisine) et par surpopulation (4 et 8 voisines) |
 | Grille | comptage des voisines (au centre, dans un coin), dimensions invalides, position hors grille, égalité de deux grilles |
 | Motifs classiques | bloc immobile, blinker (1 et 2 itérations), cellule isolée, glider après 4 itérations, itération 1 de l'exemple de l'énoncé |
 | Jeu | bloc détecté stable, oscillateur qui va jusqu'au maximum, arrêt anticipé sur grille stable, jeu sans grille refusé |
 | Fabrique de cellules | codes par défaut, code inconnu refusé, code réécrit à l'identique, ajout d'un nouveau type, code déjà pris refusé |
+| Simulation | arrêt au maximum, arrêt sur grille stable, arrêt quand la vue est fermée, pause, délai négatif refusé, simulation sans vue refusée |
+
+Les tests de `Simulation` utilisent une **vue factice** (`VueFactice`, dans `src/tests/TestsUnitaires.cpp`) qui implémente `IVue` sans rien afficher et compte les appels. C'est possible parce que `Simulation` ne dépend que de l'interface `IVue` : on peut lui donner n'importe quelle vue.
 
 **État des tests dans le dépôt :**
 
 - Les **22 tests des phases 0 à 2** (règle, grille, motifs, jeu) sont bien présents dans `src/tests/TestsUnitaires.cpp` et passent tous.
 - Les **6 tests de la fabrique de cellules** ont été ajoutés avec la correction des types de cellules.
+- En phase 5, **8 tests** ont été ajoutés : 2 pour la règle (0 et 8 voisines) et 6 pour `Simulation`.
 - Les **12 tests de la partie fichiers** annoncés en phase 3 (fichier correct, aller-retour écriture/lecture, fins de ligne Windows, chaque cas d'erreur, nom du dossier de sortie) **ne sont pas dans le dépôt** : ils n'ont jamais été poussés. La lecture et l'écriture de fichiers ne sont donc vérifiées que par des essais manuels pour l'instant. Il faut les ajouter à `TestsUnitaires` (groupe « Fichiers »).
 
 Pour ajouter un test de motif, on décrit les grilles ligne par ligne avec `grilleDepuis()` :
@@ -177,7 +235,7 @@ verifier(testerGrille(grilleDepuis({"000", "111", "000"}),
   - `creerDossierSortie(cheminEntree)` : crée `<nom_du_fichier>_out/` dans le dossier courant et y supprime les anciens `iteration_*.txt`.
   - `ErreurFichier` : exception levée pour toute erreur de fichier, avec un message qui donne le fichier, la ligne et la cause.
 - `src/main.cpp` : `./jeu_de_la_vie <fichier> [mode] [nbIterations] [delaiMs]`
-  - mode `console` par défaut, `graphique` refusé proprement pour l'instant ;
+  - mode `console` par défaut (le mode `graphique` est arrivé en phase 4) ;
   - 100 itérations par défaut, arrêt anticipé si la grille devient stable ;
   - sorties dans `<nom>_out/iteration_1.txt`, `iteration_2.txt`, etc. ;
   - `delaiMs` : pause entre deux itérations (150 ms par défaut quand la grille est animée, 0 sinon).
@@ -240,3 +298,49 @@ GestionnaireFichier gestionnaire(fabrique);
 ```
 
 Rien d'autre ne change : ni `Grille`, ni `GestionnaireFichier`, ni les vues.
+
+## Phase 4 – Mode graphique
+
+- **`VueGraphique`** (`include/ihm/VueGraphique.h`, `src/ihm/VueGraphique.cpp`) implémente `IVue` avec SFML :
+  - toutes les cases vivantes sont dessinées en un seul appel (`sf::VertexArray`), pour rester fluide sur les grandes grilles ;
+  - la taille des cases s'adapte à la grille (fenêtre d'environ 800 px, cases de 1 à 20 px) ;
+  - le clavier est traduit en ordres pour la `Simulation` : `basculerPause()`, `setDelai()`, `demanderUnPas()`.
+- **`Simulation`** gère maintenant la pause et le pas à pas. Elle ne bloque plus pendant tout le délai : elle rend la main à la vue au moins toutes les 10 ms, pour que la fenêtre réagisse tout de suite au clavier, même avec un long délai.
+- **`main`** choisit la vue dans une seule fonction, `creerVue()` : c'est le seul endroit qui connaît `VueConsole` et `VueGraphique`.
+- **Makefile** : SFML n'est lié qu'au programme `jeu_de_la_vie`. Les tests compilent toujours sans SFML.
+
+**Jalon** : `exemples/glider.txt` doit donner la même évolution en console et en graphique. C'est garanti par construction, puisque les deux modes utilisent la même `Simulation` et le même `Jeu` ; pour le montrer à l'oral, le pas à pas (Espace puis N) permet de comparer la fenêtre itération par itération avec les fichiers `glider_out/iteration_k.txt`.
+
+## Phase 5 – Qualité (sans les extensions)
+
+| Vérification | Résultat |
+|---|---|
+| Avertissements (`-Wall -Wextra -pedantic`, g++ et clang++) | aucun |
+| Fuites mémoire (`valgrind --leak-check=full` sur les tests et sur le mode console) | 0 erreur, 0 octet perdu |
+| Tests unitaires | 36 réussis, 0 échec |
+| Grande grille en graphique (délai 0) | 200 × 200 : environ 120 itérations/s ; 500 × 500 : environ 30 itérations/s |
+| Grande grille en console | 1000 × 1000 : environ 0,15 s par itération |
+| Relecture SOLID | voir ci-dessous |
+
+Les vitesses en graphique ont été mesurées sur un écran virtuel, sans carte graphique : elles sont plus élevées sur une vraie machine.
+
+**Relecture SOLID**
+
+- **S** (responsabilité unique) : `Grille` stocke et calcule, `GestionnaireFichier` lit et écrit, chaque vue affiche, `Simulation` orchestre, `main` assemble.
+- **O** (ouvert/fermé) : une nouvelle règle (sous-classe de `Regle`), un nouveau type de cellule (enregistré dans `FabriqueCellule`) ou une nouvelle vue (implémentation de `IVue`) s'ajoutent sans modifier le code existant.
+- **L** (substitution de Liskov) : `VueConsole`, `VueGraphique` et la vue factice des tests sont interchangeables pour `Simulation`.
+- **I** (ségrégation des interfaces) : `IVue` a quatre méthodes, toutes utiles aux deux vues. `VueConsole::gererEvenements()` est vide, puisque la console n'a pas d'interaction.
+- **D** (inversion des dépendances) : `Simulation` dépend de `IVue`, `Jeu` dépend de `Regle`, et seule `main` connaît les classes concrètes.
+
+**Limites connues, à savoir expliquer à l'oral**
+
+- `Regle::calculerEtatSuivant()` crée un nouvel objet état par cellule à chaque génération. C'est correct et sans fuite, mais c'est ce qui limite la vitesse sur les très grandes grilles. Amélioration possible : partager une seule instance par état (patron Poids-mouche / Flyweight).
+- `Jeu::executer()` n'est utilisée que par les tests : la boucle du programme est dans `Simulation::lancer()`, pour pouvoir afficher entre deux itérations.
+- Les 12 tests de la partie fichiers ne sont toujours pas dans le dépôt (voir la section « Tests »).
+
+**À faire par le binôme avant le rendu** : la relecture croisée du code, puis l'étiquette de version une fois tout fusionné dans `main` :
+
+```bash
+git tag -a v1.0 -m "Version rendue"
+git push origin v1.0
+```
