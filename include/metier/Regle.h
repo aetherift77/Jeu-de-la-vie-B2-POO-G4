@@ -1,7 +1,7 @@
 #ifndef REGLE_H
 #define REGLE_H
 
-#include "EtatCellule.h"
+#include "metier/EtatCellule.h"
 
 #include <memory>
 

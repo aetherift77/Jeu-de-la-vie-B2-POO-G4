@@ -1,14 +1,28 @@
-#include "TestsUnitaires.h"
+#include "tests/TestsUnitaires.h"
 
-#include "../src/metier/Cellule.h"
-#include "../src/metier/EtatMort.h"
-#include "../src/metier/EtatVivant.h"
-#include "../src/metier/Jeu.h"
-#include "../src/metier/RegleConway.h"
+#include "metier/Cellule.h"
+#include "metier/EtatMort.h"
+#include "metier/EtatVivant.h"
+#include "metier/FabriqueCellule.h"
+#include "metier/Jeu.h"
+#include "metier/RegleConway.h"
 
 #include <iostream>
 #include <stdexcept>
 #include <utility>
+
+namespace {
+
+// Type de cellule fictif, pour vérifier qu'on peut en ajouter un sans
+// modifier la fabrique, la grille ni le lecteur de fichier.
+class CelluleSpeciale : public Cellule {
+public:
+    CelluleSpeciale() : Cellule(std::make_unique<EtatMort>()) {}
+    bool estObstacle() const override { return true; }
+    char versCaractere() const override { return 'X'; }
+};
+
+}  // namespace
 
 int TestsUnitaires::nbReussis = 0;
 int TestsUnitaires::nbEchecs = 0;
@@ -33,7 +47,7 @@ void TestsUnitaires::afficher(const Grille& grille) {
     for (int l = 0; l < grille.getNbLignes(); ++l) {
         std::cout << "      ";
         for (int c = 0; c < grille.getNbColonnes(); ++c) {
-            std::cout << (grille.getCellule(l, c).estVivante() ? '1' : '0');
+            std::cout << grille.getCellule(l, c).versCaractere();
         }
         std::cout << "\n";
     }
@@ -163,6 +177,37 @@ void TestsUnitaires::testsJeu() {
     verifier(refuse, "un jeu sans grille est refuse");
 }
 
+void TestsUnitaires::testsFabrique() {
+    std::cout << "Fabrique de cellules\n";
+    FabriqueCellule fabrique;
+    verifier(fabrique.codesAcceptes() == "0, 1", "par defaut, seuls 0 et 1 sont acceptes");
+    verifier(fabrique.creer('1')->estVivante() && !fabrique.creer('0')->estVivante(),
+             "'1' cree une vivante et '0' une morte");
+    verifier(fabrique.creer('1')->versCaractere() == '1' && fabrique.creer('0')->versCaractere() == '0',
+             "une cellule reecrit le meme code que celui qui l'a creee");
+
+    bool refuse = false;
+    try {
+        fabrique.creer('7');
+    } catch (const std::invalid_argument&) {
+        refuse = true;
+    }
+    verifier(refuse, "un code inconnu est refuse");
+
+    fabrique.enregistrer('X', [] { return std::make_unique<CelluleSpeciale>(); });
+    std::unique_ptr<Cellule> speciale = fabrique.creer('X');
+    verifier(fabrique.connait('X') && speciale->estObstacle() && speciale->versCaractere() == 'X',
+             "un nouveau type de cellule s'ajoute sans modifier la fabrique");
+
+    refuse = false;
+    try {
+        fabrique.enregistrer('1', [] { return std::make_unique<CelluleSpeciale>(); });
+    } catch (const std::invalid_argument&) {
+        refuse = true;
+    }
+    verifier(refuse, "un code deja utilise ne peut pas etre redefini");
+}
+
 void TestsUnitaires::lancerTous() {
     nbReussis = 0;
     nbEchecs = 0;
@@ -170,6 +215,7 @@ void TestsUnitaires::lancerTous() {
     testsGrille();
     testsMotifs();
     testsJeu();
+    testsFabrique();
     std::cout << "\n" << nbReussis << " test(s) reussi(s), " << nbEchecs << " echec(s)\n";
 }
 

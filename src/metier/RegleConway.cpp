@@ -1,6 +1,6 @@
-#include "RegleConway.h"
-#include "EtatMort.h"
-#include "EtatVivant.h"
+#include "metier/RegleConway.h"
+#include "metier/EtatMort.h"
+#include "metier/EtatVivant.h"
 
 std::unique_ptr<EtatCellule> RegleConway::calculerEtatSuivant(const EtatCellule& etat,
                                                               int nbVoisines) const {

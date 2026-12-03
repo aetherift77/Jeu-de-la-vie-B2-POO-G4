@@ -1,7 +1,7 @@
 #ifndef REGLE_CONWAY_H
 #define REGLE_CONWAY_H
 
-#include "Regle.h"
+#include "metier/Regle.h"
 
 class RegleConway : public Regle {
 public:

@@ -1,11 +1,10 @@
-#include "GestionnaireFichier.h"
+#include "io/GestionnaireFichier.h"
 
-#include "../metier/Cellule.h"
-#include "../metier/EtatVivant.h"
 
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 ErreurFichier::ErreurFichier(const std::string& message) : std::runtime_error(message) {}
@@ -53,19 +52,19 @@ void lireDimensions(const std::string& ligne, const std::string& chemin,
     }
 }
 
-// Découpe une ligne de la matrice et vérifie chaque valeur.
-std::vector<bool> lireLigneMatrice(const std::string& ligne, const std::string& chemin,
-                                   int numLigne, int nbColonnes) {
+// Découpe une ligne de la matrice et vérifie chaque code auprès de la fabrique.
+std::vector<char> lireLigneMatrice(const std::string& ligne, const std::string& chemin,
+                                   int numLigne, int nbColonnes, const FabriqueCellule& fabrique) {
     std::istringstream flux(ligne);
     std::string valeur;
-    std::vector<bool> cellules;
+    std::vector<char> cellules;
     while (flux >> valeur) {
-        if (valeur != "0" && valeur != "1") {
+        if (valeur.size() != 1 || !fabrique.connait(valeur[0])) {
             throw ErreurFichier(position(chemin, numLigne) + "valeur invalide \"" + valeur
                                 + "\" (colonne " + std::to_string(cellules.size() + 1)
-                                + ") : seules les valeurs 0 et 1 sont acceptées");
+                                + ") : valeurs acceptées : " + fabrique.codesAcceptes());
         }
-        cellules.push_back(valeur == "1");
+        cellules.push_back(valeur[0]);
     }
     if (static_cast<int>(cellules.size()) != nbColonnes) {
         throw ErreurFichier(position(chemin, numLigne) + std::to_string(cellules.size())
@@ -77,7 +76,9 @@ std::vector<bool> lireLigneMatrice(const std::string& ligne, const std::string& 
 
 }  // namespace
 
-std::unique_ptr<Grille> GestionnaireFichier::chargerGrille(const std::string& chemin) {
+GestionnaireFichier::GestionnaireFichier(FabriqueCellule f) : fabrique(std::move(f)) {}
+
+std::unique_ptr<Grille> GestionnaireFichier::chargerGrille(const std::string& chemin) const {
     if (std::filesystem::is_directory(chemin)) {
         throw ErreurFichier("\"" + chemin + "\" est un dossier, pas un fichier de grille");
     }
@@ -116,12 +117,9 @@ std::unique_ptr<Grille> GestionnaireFichier::chargerGrille(const std::string& ch
         if (estVide(ligne)) {
             continue;  // on tolère les lignes vides
         }
-        std::vector<bool> valeurs = lireLigneMatrice(ligne, chemin, numLigne, nbColonnes);
+        std::vector<char> codes = lireLigneMatrice(ligne, chemin, numLigne, nbColonnes, fabrique);
         for (int c = 0; c < nbColonnes; ++c) {
-            if (valeurs[c]) {
-                grille->placerCellule(lignesLues, c,
-                                      std::make_unique<Cellule>(std::make_unique<EtatVivant>()));
-            }
+            grille->placerCellule(lignesLues, c, fabrique.creer(codes[c]));
         }
         ++lignesLues;
     }
@@ -144,7 +142,7 @@ std::unique_ptr<Grille> GestionnaireFichier::chargerGrille(const std::string& ch
     return grille;
 }
 
-void GestionnaireFichier::sauvegarderGrille(const Grille& grille, const std::string& chemin) {
+void GestionnaireFichier::sauvegarderGrille(const Grille& grille, const std::string& chemin) const {
     std::ofstream fichier(chemin);
     if (!fichier) {
         throw ErreurFichier("impossible d'écrire le fichier \"" + chemin + "\"");
@@ -155,7 +153,7 @@ void GestionnaireFichier::sauvegarderGrille(const Grille& grille, const std::str
             if (c > 0) {
                 fichier << " ";
             }
-            fichier << (grille.getCellule(l, c).estVivante() ? '1' : '0');
+            fichier << grille.getCellule(l, c).versCaractere();
         }
         fichier << "\n";
     }

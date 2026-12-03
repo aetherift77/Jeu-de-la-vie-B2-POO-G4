@@ -1,4 +1,4 @@
-#include "EtatVivant.h"
+#include "metier/EtatVivant.h"
 
 bool EtatVivant::estVivante() const {
     return true;

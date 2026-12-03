@@ -1,0 +1,178 @@
+@startuml diagramme_classes
+title Jeu de la vie — Diagramme de classes\nClasses jaunes «extension» = bonus prévus (grille torique, obstacles, motifs). Classe verte «phase 4» = à venir. La logique métier ne dépend jamais de SFML.
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<extension>> #FFF2CC
+  BackgroundColor<<phase 4>> #E2F0D9
+}
+hide empty members
+
+package "Contrôle" {
+  class Simulation {
+    - jeu : Jeu
+    - vue : unique_ptr<IVue>
+    - nbIterationsMax : int
+    - delaiMs : int
+    + Simulation(jeu : Jeu, vue : unique_ptr<IVue>, nbIterationsMax : int)
+    + lancer() : void
+    + setDelai(ms : int) : void
+    + getDelai() const : int
+    + estTerminee() const : bool
+    + ajouterMotif(motif : const Motif&, l : int, c : int) : void  «extension»
+  }
+}
+
+package "Présentation (IHM)" {
+  interface IVue {
+    + {abstract} afficher(jeu : const Jeu&) : void
+    + {abstract} gererEvenements(simulation : Simulation&) : void
+    + {abstract} estOuverte() const : bool
+    + {abstract} terminer(jeu : const Jeu&) : void
+  }
+  class VueConsole {
+    - dossierSortie : string
+    - gestionnaire : GestionnaireFichier
+    - animation : bool
+    - ecranEfface : bool
+    - sortie : ostream&
+    + VueConsole(dossierSortie : string, gestionnaire : GestionnaireFichier, animation : bool)
+    + afficher(jeu : const Jeu&) : void
+    + gererEvenements(simulation : Simulation&) : void
+    + estOuverte() const : bool
+    + terminer(jeu : const Jeu&) : void
+    - dessinerGrille(jeu : const Jeu&) : void
+  }
+  class VueGraphique <<phase 4>> {
+    - fenetre : sf::RenderWindow
+    - tailleCellule : int
+    + VueGraphique(nbLignes : int, nbColonnes : int, tailleCellule : int)
+    + afficher(jeu : const Jeu&) : void
+    + gererEvenements(simulation : Simulation&) : void
+    + estOuverte() const : bool
+    + terminer(jeu : const Jeu&) : void
+  }
+}
+
+package "Entrées / Sorties" {
+  class ErreurFichier {
+    + ErreurFichier(message : const string&)
+  }
+  class GestionnaireFichier {
+    - fabrique : FabriqueCellule
+    + GestionnaireFichier(fabrique : FabriqueCellule)
+    + chargerGrille(chemin : const string&) const : unique_ptr<Grille>
+    + sauvegarderGrille(grille : const Grille&, chemin : const string&) const : void
+    + {static} creerDossierSortie(cheminEntree : const string&) : string
+  }
+}
+
+package "Logique métier" {
+  class Jeu {
+    - grille : unique_ptr<Grille>
+    - regle : unique_ptr<Regle>
+    - iteration : int
+    - stable : bool
+    + Jeu(grille : unique_ptr<Grille>, regle : unique_ptr<Regle>)
+    + iterer() : bool
+    + executer(nbIterations : int) : void
+    + estStable() const : bool
+    + getIteration() const : int
+    + getGrille() const : const Grille&
+  }
+  class Grille {
+    # nbLignes : int
+    # nbColonnes : int
+    # cellules : vector<vector<unique_ptr<Cellule>>>
+    + Grille(nbLignes : int, nbColonnes : int)
+    + getNbLignes() const : int
+    + getNbColonnes() const : int
+    + getCellule(l : int, c : int) const : const Cellule&
+    + placerCellule(l : int, c : int, cellule : unique_ptr<Cellule>) : void
+    + compterVoisinesVivantes(l : int, c : int) const : int  «virtual»
+    + calculerGenerationSuivante(regle : const Regle&) : bool
+    + placerMotif(motif : const Motif&, l : int, c : int) : void  «extension»
+    + operator==(autre : const Grille&) const : bool
+    + operator!=(autre : const Grille&) const : bool
+    # verifierPosition(l : int, c : int) const : void
+  }
+  class GrilleTorique <<extension>> {
+    + compterVoisinesVivantes(l : int, c : int) const : int
+  }
+  class Cellule {
+    # etat : unique_ptr<EtatCellule>
+    # etatSuivant : unique_ptr<EtatCellule>
+    + Cellule(etatInitial : unique_ptr<EtatCellule>)
+    + estVivante() const : bool
+    + preparerEtatSuivant(regle : const Regle&, nbVoisines : int) : void  «virtual»
+    + appliquerEtatSuivant() : bool
+    + estObstacle() const : bool  «virtual»
+    + versCaractere() const : char  «virtual»
+  }
+  class CelluleObstacle <<extension>> {
+    + preparerEtatSuivant(regle : const Regle&, nbVoisines : int) : void
+    + estObstacle() const : bool
+    + versCaractere() const : char
+  }
+  class FabriqueCellule {
+    - createurs : map<char, function<unique_ptr<Cellule>()>>
+    + FabriqueCellule()
+    + enregistrer(code : char, createur : Createur) : void
+    + connait(code : char) const : bool
+    + creer(code : char) const : unique_ptr<Cellule>
+    + codesAcceptes() const : string
+  }
+  abstract class EtatCellule {
+    + {abstract} estVivante() const : bool
+    + {abstract} versCaractere() const : char
+    + {abstract} cloner() const : unique_ptr<EtatCellule>
+  }
+  class EtatVivant
+  class EtatMort
+  abstract class Regle {
+    + {abstract} calculerEtatSuivant(etat : const EtatCellule&, nbVoisines : int) const : unique_ptr<EtatCellule>
+  }
+  class RegleConway {
+    + calculerEtatSuivant(etat : const EtatCellule&, nbVoisines : int) const : unique_ptr<EtatCellule>
+  }
+  class Motif <<extension>> {
+    - nom : string
+    - cellulesVivantes : vector<pair<int,int>>
+    + getCellules() const : const vector<pair<int,int>>&
+  }
+}
+
+package "Tests" {
+  class TestsUnitaires {
+    + {static} testerGrille(initiale : unique_ptr<Grille>, attendue : const Grille&, nbIterations : int) : bool
+    + {static} lancerTous() : void
+    + {static} getNbEchecs() : int
+  }
+}
+
+Simulation *-- "1" Jeu
+Simulation *-- "1" IVue
+IVue <|.. VueConsole
+IVue <|.. VueGraphique
+IVue ..> Jeu : lit
+VueConsole *-- "1" GestionnaireFichier
+GestionnaireFichier *-- "1" FabriqueCellule
+GestionnaireFichier ..> Grille : crée
+GestionnaireFichier ..> ErreurFichier : lève
+FabriqueCellule ..> Cellule : crée
+
+Jeu *-- "1" Grille
+Jeu *-- "1" Regle
+Grille *-- "1..*" Cellule
+Grille <|-- GrilleTorique
+Cellule <|-- CelluleObstacle
+Cellule *-- "1..2" EtatCellule
+Cellule ..> Regle : utilise
+Regle <|-- RegleConway
+Regle ..> EtatCellule : crée
+EtatCellule <|-- EtatVivant
+EtatCellule <|-- EtatMort
+Grille ..> Motif : utilise
+TestsUnitaires ..> Jeu : utilise
+@enduml
