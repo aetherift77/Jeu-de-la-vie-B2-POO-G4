@@ -2,6 +2,7 @@
 
 #include "controle/Simulation.h"
 #include "ihm/IVue.h"
+#include "io/GestionnaireFichier.h"
 #include "metier/Cellule.h"
 #include "metier/EtatMort.h"
 #include "metier/EtatVivant.h"
@@ -9,6 +10,8 @@
 #include "metier/Jeu.h"
 #include "metier/RegleConway.h"
 
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
@@ -291,6 +294,66 @@ void TestsUnitaires::testsSimulation() {
     verifier(refuse, "une simulation sans vue est refusee");
 }
 
+// Écrit un petit fichier temporaire et renvoie son chemin.
+static std::string fichierTemporaire(const std::string& nom, const std::string& contenu) {
+    std::filesystem::path chemin = std::filesystem::temp_directory_path() / nom;
+    std::ofstream(chemin) << contenu;
+    return chemin.string();
+}
+
+// Vrai si la lecture du fichier lève bien une ErreurFichier (et pas autre chose).
+static bool lectureRefusee(const std::string& nom, const std::string& contenu) {
+    std::string chemin = fichierTemporaire(nom, contenu);
+    bool refuse = false;
+    try {
+        GestionnaireFichier().chargerGrille(chemin);
+    } catch (const ErreurFichier&) {
+        refuse = true;
+    }
+    std::filesystem::remove(chemin);
+    return refuse;
+}
+
+void TestsUnitaires::testsFichiers() {
+    std::cout << "Lecture et ecriture de fichiers\n";
+    GestionnaireFichier gestionnaire;
+
+    std::string chemin = fichierTemporaire("jdlv_blinker.txt", "3 3\n0 0 0\n1 1 1\n0 0 0\n");
+    auto lue = gestionnaire.chargerGrille(chemin);
+    verifier(*lue == *grilleDepuis({"000", "111", "000"}), "un fichier correct est bien lu");
+
+    gestionnaire.sauvegarderGrille(*lue, chemin);
+    verifier(*gestionnaire.chargerGrille(chemin) == *lue,
+             "une grille ecrite puis relue est identique (meme format)");
+    std::filesystem::remove(chemin);
+
+    chemin = fichierTemporaire("jdlv_windows.txt", "2 2\r\n0 1\r\n\r\n1 0\r\n");
+    verifier(*gestionnaire.chargerGrille(chemin) == *grilleDepuis({"01", "10"}),
+             "fins de ligne Windows et lignes vides acceptees");
+    std::filesystem::remove(chemin);
+
+    bool refuse = false;
+    try {
+        gestionnaire.chargerGrille("fichier_qui_n_existe_pas.txt");
+    } catch (const ErreurFichier&) {
+        refuse = true;
+    }
+    verifier(refuse, "un fichier absent est refuse");
+
+    verifier(lectureRefusee("jdlv_e1.txt", "trois 3\n0 0 0\n"), "une premiere ligne invalide est refusee");
+    verifier(lectureRefusee("jdlv_e2.txt", "0 3\n"), "des dimensions nulles sont refusees");
+    verifier(lectureRefusee("jdlv_e3.txt", "2 3\n0 1 0\n0 1\n"), "une ligne trop courte est refusee");
+    verifier(lectureRefusee("jdlv_e4.txt", "2 2\n0 2\n0 1\n"), "une valeur autre que 0 ou 1 est refusee");
+    verifier(lectureRefusee("jdlv_e5.txt", "3 2\n0 1\n1 0\n"), "une matrice incomplete est refusee");
+    verifier(lectureRefusee("jdlv_e6.txt", "1 2\n0 1\n1 1\n"), "une ligne en trop est refusee");
+    verifier(lectureRefusee("jdlv_e7.txt", ""), "un fichier vide est refuse");
+
+    std::string dossier = GestionnaireFichier::creerDossierSortie("exemples/jdlv_test.txt");
+    verifier(dossier == "jdlv_test_out" && std::filesystem::is_directory(dossier),
+             "le dossier de sortie s'appelle <nom_du_fichier>_out");
+    std::filesystem::remove_all(dossier);
+}
+
 void TestsUnitaires::lancerTous() {
     nbReussis = 0;
     nbEchecs = 0;
@@ -300,6 +363,7 @@ void TestsUnitaires::lancerTous() {
     testsJeu();
     testsFabrique();
     testsSimulation();
+    testsFichiers();
     std::cout << "\n" << nbReussis << " test(s) reussi(s), " << nbEchecs << " echec(s)\n";
 }
 
