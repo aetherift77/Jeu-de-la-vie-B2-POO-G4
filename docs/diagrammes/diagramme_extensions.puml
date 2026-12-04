@@ -1,0 +1,118 @@
+@startuml diagramme_extensions
+title <b>Jeu de la vie — Diagramme de classes des extensions</b>\n<size:11>En jaune : les extensions, chacune activée par son option et rangée dans son propre dossier. En blanc : les classes du programme de base sur lesquelles elles s'appuient (détail dans diagramme_classes.png).</size>
+
+hide circle
+hide empty members
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam roundCorner 4
+skinparam nodesep 40
+skinparam ranksep 55
+
+skinparam package {
+  Style rectangle
+  BorderColor #888888
+  FontStyle bold
+}
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  BorderThickness 1.5
+  ArrowColor #333333
+  FontStyle bold
+  AttributeFontSize 10
+  StereotypeFontSize 10
+  BackgroundColor<<extension>> #FFF2CC
+  BorderColor<<extension>> #B8860B
+}
+
+package "Programme de base" {
+  interface Extension <<interface>> {
+    + {abstract} option() const : string
+    + {abstract} description() const : string
+    + {abstract} configurer(contexte : ContexteExtensions&) const : void
+  }
+  class ContexteExtensions <<struct>> {
+    + fabrique : FabriqueCellule
+    + createurGrille : CreateurGrille
+    + arretSurStabilite : bool
+    + actionsClavier : vector<ActionClavier>
+  }
+  class RegistreExtensions
+  class Cellule {
+    + preparerEtatSuivant(regle, nbVoisines) : void  «virtual»
+    + estObstacle() const : bool  «virtual»
+    + versCaractere() const : char  «virtual»
+  }
+  class Grille {
+    + compterVoisinesVivantes(l, c) const : int  «virtual»
+  }
+  class Simulation {
+    + getGrille() const : const Grille&
+    + placerCellule(l, c, cellule) : void
+  }
+}
+
+package "--obstacles  (extensions/obstacles/)" {
+  class ExtensionObstacles <<extension>> {
+    + option() : "--obstacles"
+    + configurer(contexte) : enregistre les codes 2 et 3
+  }
+  class CelluleObstacle <<extension>> {
+    + {static} CODE_MORT = '2'
+    + {static} CODE_VIVANT = '3'
+    + CelluleObstacle(etatFixe : unique_ptr<EtatCellule>)
+    + preparerEtatSuivant(regle, nbVoisines) : void
+    + estObstacle() const : bool
+    + versCaractere() const : char
+  }
+}
+
+package "--torique  (extensions/torique/)" {
+  class ExtensionTorique <<extension>> {
+    + option() : "--torique"
+    + configurer(contexte) : createurGrille = GrilleTorique
+  }
+  class GrilleTorique <<extension>> {
+    + GrilleTorique(nbLignes : int, nbColonnes : int)
+    + compterVoisinesVivantes(l : int, c : int) const : int
+  }
+}
+
+package "--motifs  (extensions/motifs/)" {
+  class ExtensionMotifs <<extension>> {
+    + option() : "--motifs"
+    + configurer(contexte) : une ActionClavier par motif,\n arretSurStabilite = false
+  }
+  class BibliothequeMotifs <<extension>> {
+    + {static} tous() : const vector<Motif>&
+  }
+  class Motif <<extension>> {
+    - nom : string
+    - touche : char
+    - cellulesVivantes : vector<pair<int,int>>
+    + Motif(nom : string, touche : char, dessin : vector<string>)
+    + getCellules() const : const vector<pair<int,int>>&
+    + placer(simulation : Simulation&, ligne : int, colonne : int) const : void
+  }
+}
+
+RegistreExtensions o-- "*" Extension
+Extension ..> ContexteExtensions : configure
+
+Extension <|.. ExtensionObstacles
+Extension <|.. ExtensionTorique
+Extension <|.. ExtensionMotifs
+
+Cellule <|-- CelluleObstacle
+ExtensionObstacles ..> CelluleObstacle : fait créer\n(via la fabrique)
+
+Grille <|-- GrilleTorique
+ExtensionTorique ..> GrilleTorique : fait créer\n(via createurGrille)
+
+ExtensionMotifs ..> BibliothequeMotifs : utilise
+BibliothequeMotifs *-- "6" Motif
+Motif ..> Simulation : placerCellule()
+@enduml

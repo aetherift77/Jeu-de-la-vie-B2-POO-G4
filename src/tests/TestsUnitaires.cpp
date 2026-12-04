@@ -1,6 +1,7 @@
 #include "tests/TestsUnitaires.h"
 
 #include "controle/Simulation.h"
+#include "extensions/RegistreExtensions.h"
 #include "ihm/IVue.h"
 #include "io/GestionnaireFichier.h"
 #include "metier/Cellule.h"
@@ -11,6 +12,7 @@
 #include "metier/RegleConway.h"
 
 #include <filesystem>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -51,6 +53,20 @@ private:
     int fermerApresNbAffichages;
 };
 
+// Extension minimale, uniquement pour tester le registre.
+class ExtensionDeTest : public Extension {
+public:
+    std::string option() const override { return "--extension-de-test"; }
+    std::string description() const override { return "sert uniquement aux tests"; }
+    void configurer(ContexteExtensions& contexte) const override { contexte.arretSurStabilite = false; }
+};
+
+// Grille qui se reconnaît, pour vérifier que le créateur de grille est bien utilisé.
+class GrilleMarquee : public Grille {
+public:
+    using Grille::Grille;
+};
+
 }  // namespace
 
 int TestsUnitaires::nbReussis = 0;
@@ -58,18 +74,36 @@ int TestsUnitaires::nbEchecs = 0;
 
 // ---------- Outils ----------
 
-std::unique_ptr<Grille> TestsUnitaires::grilleDepuis(const std::vector<std::string>& lignes) {
+std::unique_ptr<Grille> TestsUnitaires::grilleDepuis(
+    const std::vector<std::string>& lignes, const FabriqueCellule& fabrique,
+    const std::function<std::unique_ptr<Grille>(int, int)>& creerGrille) {
     int nbL = static_cast<int>(lignes.size());
     int nbC = static_cast<int>(lignes.at(0).size());
-    auto grille = std::make_unique<Grille>(nbL, nbC);
+    std::unique_ptr<Grille> grille = creerGrille ? creerGrille(nbL, nbC) : std::make_unique<Grille>(nbL, nbC);
     for (int l = 0; l < nbL; ++l) {
         for (int c = 0; c < nbC; ++c) {
-            if (lignes[l].at(c) == '1') {
-                grille->placerCellule(l, c, std::make_unique<Cellule>(std::make_unique<EtatVivant>()));
-            }
+            grille->placerCellule(l, c, fabrique.creer(lignes[l].at(c)));
         }
     }
     return grille;
+}
+
+namespace {
+struct TestsExtension {
+    std::string nom;
+    void (*fonction)();
+};
+
+// Créée au premier appel : les inscriptions peuvent avoir lieu avant main().
+std::vector<TestsExtension>& testsDesExtensions() {
+    static std::vector<TestsExtension> liste;
+    return liste;
+}
+}  // namespace
+
+bool TestsUnitaires::enregistrerTestsExtension(const std::string& nom, void (*fonction)()) {
+    testsDesExtensions().push_back({nom, fonction});
+    return true;
 }
 
 void TestsUnitaires::afficher(const Grille& grille) {
@@ -354,6 +388,57 @@ void TestsUnitaires::testsFichiers() {
     std::filesystem::remove_all(dossier);
 }
 
+void TestsUnitaires::testsSocleExtensions() {
+    std::cout << "Socle des extensions\n";
+
+    RegistreExtensions::enregistrer(std::make_unique<ExtensionDeTest>());
+    const Extension* trouvee = RegistreExtensions::trouver("--extension-de-test");
+    verifier(trouvee != nullptr && RegistreExtensions::trouver("--inconnue") == nullptr,
+             "le registre retrouve une extension par son option");
+
+    bool refuse = false;
+    try {
+        RegistreExtensions::enregistrer(std::make_unique<ExtensionDeTest>());
+    } catch (const std::invalid_argument&) {
+        refuse = true;
+    }
+    verifier(refuse, "deux extensions ne peuvent pas avoir la meme option");
+
+    ContexteExtensions contexte;
+    trouvee->configurer(contexte);
+    verifier(!contexte.arretSurStabilite, "une extension modifie le contexte qu'on lui donne");
+
+    // Le gestionnaire de fichiers crée la grille avec le créateur fourni.
+    const std::string chemin = "test_socle_extensions.txt";
+    {
+        std::ofstream fichier(chemin);
+        fichier << "2 2\n0 1\n1 0\n";
+    }
+    GestionnaireFichier gestionnaire(FabriqueCellule(),
+                                     [](int l, int c) { return std::make_unique<GrilleMarquee>(l, c); });
+    std::unique_ptr<Grille> lue = gestionnaire.chargerGrille(chemin);
+    std::remove(chemin.c_str());
+    verifier(dynamic_cast<GrilleMarquee*>(lue.get()) != nullptr,
+             "le gestionnaire de fichiers utilise le createur de grille fourni");
+
+    // Une cellule posée entre deux itérations relance une grille stable.
+    Jeu jeu(grilleDepuis({"0000", "0110", "0110", "0000"}), std::make_unique<RegleConway>());
+    jeu.iterer();
+    bool stableAvant = jeu.estStable();
+    jeu.placerCellule(0, 0, std::make_unique<Cellule>(std::make_unique<EtatVivant>()));
+    verifier(stableAvant && !jeu.estStable() && jeu.getGrille().getCellule(0, 0).estVivante(),
+             "placer une cellule rend la grille de nouveau instable");
+
+    // Sans arrêt sur stabilité, la simulation va jusqu'au maximum.
+    auto vue = std::make_unique<VueFactice>();
+    VueFactice* espion = vue.get();
+    Simulation sansArret(Jeu(grilleDepuis({"0000", "0110", "0110", "0000"}), std::make_unique<RegleConway>()),
+                         std::move(vue), 7);
+    sansArret.setArretSurStabilite(false);
+    sansArret.lancer();
+    verifier(espion->iterationFinale == 7, "sans arret sur stabilite, la simulation va jusqu'au maximum");
+}
+
 void TestsUnitaires::lancerTous() {
     nbReussis = 0;
     nbEchecs = 0;
@@ -364,6 +449,11 @@ void TestsUnitaires::lancerTous() {
     testsFabrique();
     testsSimulation();
     testsFichiers();
+    testsSocleExtensions();
+    for (const TestsExtension& tests : testsDesExtensions()) {
+        std::cout << "[extension] " << tests.nom << "\n";
+        tests.fonction();
+    }
     std::cout << "\n" << nbReussis << " test(s) reussi(s), " << nbEchecs << " echec(s)\n";
 }
 

@@ -39,13 +39,15 @@ make clean    # supprime build/, les exécutables et les dossiers *_out
 Si tout va bien, `make test` se termine par :
 
 ```
-36 test(s) reussi(s), 0 echec(s)
+54 test(s) reussi(s), 0 echec(s)
 ```
+
+Ce nombre augmente avec chaque extension installée (voir « Extensions ») : 75 avec les trois.
 
 ## Lancer le jeu
 
 ```bash
-./jeu_de_la_vie <fichier> [mode] [nbIterations] [delaiMs]
+./jeu_de_la_vie <fichier> [mode] [nbIterations] [delaiMs] [--extension...]
 
 ./jeu_de_la_vie exemples/glider.txt                      # console, 100 itérations max
 ./jeu_de_la_vie exemples/glider.txt console 4            # console, 4 itérations
@@ -59,8 +61,11 @@ Si tout va bien, `make test` se termine par :
 | `mode` | `console` ou `graphique` | `console` |
 | `nbIterations` | nombre maximal d'itérations (entier > 0) | 100 |
 | `delaiMs` | pause entre deux itérations, en ms | graphique : 100 ; console animée : 150 ; sinon 0 |
+| `--extension` | active une extension (voir « Extensions ») ; plusieurs possibles | aucune |
 
-**Mode console** : une sortie par itération dans `<nom_du_fichier>_out/iteration_<k>.txt`. Si la sortie est un terminal et que la grille tient à l'écran (60 × 100 au maximum), la grille est aussi animée dans le terminal.
+Lancé sans argument, le programme affiche son aide, avec la liste des extensions installées.
+
+**Mode console** : une sortie par itération dans `<nom_du_fichier>_out/iteration_<k>.txt`. Si la sortie est un terminal et que la grille tient dans sa fenêtre (2 lignes de plus que la grille, 2 colonnes par case), la grille est aussi animée dans le terminal. Sinon, une ligne s'affiche par itération : agrandissez la fenêtre du terminal pour voir l'animation.
 
 **Mode graphique** : la simulation démarre dès l'ouverture de la fenêtre.
 
@@ -88,9 +93,16 @@ include/            tous les fichiers d'en-tête (.h), un dossier par module
   ihm/                vues : console, graphique (SFML)
   controle/           Simulation, qui pilote le jeu et la vue
   tests/              TestsUnitaires
+  extensions/         socle des extensions (Extension, RegistreExtensions, ContexteExtensions)
+    obstacles/          extension --obstacles
+    torique/            extension --torique
+    motifs/             extension --motifs
 src/                tous les fichiers source (.cpp), même découpage, plus main.cpp
+  tests/extensions/   tests de chaque extension
 exemples/           grilles d'exemple
+  extensions/         grilles d'exemple des extensions
 docs/diagrammes/    diagrammes UML
+docs/extensions/    une page par extension
 ```
 
 Le Makefile passe `-Iinclude` au compilateur : on écrit donc `#include "metier/Grille.h"` depuis n'importe quel fichier.
@@ -152,6 +164,10 @@ Les diagrammes correspondent au code actuel. Les sources PlantUML (`.puml`) sont
 
 ![Diagramme de classes](docs/diagrammes/diagramme_classes.png)
 
+### Diagramme de classes des extensions
+
+![Diagramme de classes des extensions](docs/diagrammes/diagramme_extensions.png)
+
 ### Diagramme de séquence : lancement et boucle de simulation
 
 Il montre le déroulé complet d'une exécution en mode graphique : chargement du fichier, création de la vue, du jeu et de la simulation, puis la boucle (événements clavier, itération en deux passes, affichage) jusqu'à la fin. Le mode console suit le même déroulé avec `VueConsole`.
@@ -197,7 +213,7 @@ static bool TestsUnitaires::testerGrille(std::unique_ptr<Grille> initiale,
 
 Elle fait évoluer la grille initiale `nbIterations` fois, puis la compare à la grille attendue. En cas d'échec, elle affiche les deux grilles pour qu'on voie tout de suite la différence.
 
-Les 36 tests sont répartis en six groupes :
+Les 54 tests du programme de base sont répartis en huit groupes :
 
 | Groupe | Ce qui est vérifié |
 |---|---|
@@ -207,6 +223,10 @@ Les 36 tests sont répartis en six groupes :
 | Jeu | bloc détecté stable, oscillateur qui va jusqu'au maximum, arrêt anticipé sur grille stable, jeu sans grille refusé |
 | Fabrique de cellules | codes par défaut, code inconnu refusé, code réécrit à l'identique, ajout d'un nouveau type, code déjà pris refusé |
 | Simulation | arrêt au maximum, arrêt sur grille stable, arrêt quand la vue est fermée, pause, délai négatif refusé, simulation sans vue refusée |
+| Lecture et écriture de fichiers | fichier correct, aller-retour écriture/lecture, fins de ligne Windows, chaque cas d'erreur, nom du dossier de sortie |
+| Socle des extensions | registre (option retrouvée, doublon refusé), contexte modifié par une extension, créateur de grille, cellule posée qui relance une grille stable, simulation sans arrêt sur stabilité |
+
+Les tests des extensions sont dans `src/tests/extensions/`, un fichier par extension. Chacun s'inscrit lui-même avec `TestsUnitaires::enregistrerTestsExtension()` : `make test` les lance après les autres, sous le titre `[extension] ...`.
 
 Les tests de `Simulation` utilisent une **vue factice** (`VueFactice`, dans `src/tests/TestsUnitaires.cpp`) qui implémente `IVue` sans rien afficher et compte les appels. C'est possible parce que `Simulation` ne dépend que de l'interface `IVue` : on peut lui donner n'importe quelle vue.
 
@@ -215,7 +235,8 @@ Les tests de `Simulation` utilisent une **vue factice** (`VueFactice`, dans `src
 - Les **22 tests des phases 0 à 2** (règle, grille, motifs, jeu) sont bien présents dans `src/tests/TestsUnitaires.cpp` et passent tous.
 - Les **6 tests de la fabrique de cellules** ont été ajoutés avec la correction des types de cellules.
 - En phase 5, **8 tests** ont été ajoutés : 2 pour la règle (0 et 8 voisines) et 6 pour `Simulation`.
-- Les **12 tests de la partie fichiers** annoncés en phase 3 (fichier correct, aller-retour écriture/lecture, fins de ligne Windows, chaque cas d'erreur, nom du dossier de sortie) **ne sont pas dans le dépôt** : ils n'ont jamais été poussés. La lecture et l'écriture de fichiers ne sont donc vérifiées que par des essais manuels pour l'instant. Il faut les ajouter à `TestsUnitaires` (groupe « Fichiers »).
+- Les **12 tests de la partie fichiers** ont été ajoutés après la phase 5 (branche `tests-fichiers`).
+- Le socle des extensions a ajouté **6 tests**, et chaque extension apporte les siens : 7 pour les obstacles, 6 pour la grille torique, 8 pour les motifs.
 
 Pour ajouter un test de motif, on décrit les grilles ligne par ligne avec `grilleDepuis()` :
 
@@ -297,7 +318,7 @@ fabrique.enregistrer('2', [] { return std::make_unique<CelluleObstacle>(); });
 GestionnaireFichier gestionnaire(fabrique);
 ```
 
-Rien d'autre ne change : ni `Grille`, ni `GestionnaireFichier`, ni les vues.
+Rien d'autre ne change : ni `Grille`, ni `GestionnaireFichier`, ni les vues. C'est exactement ce que fait l'extension `--obstacles` (voir « Extensions »).
 
 ## Phase 4 – Mode graphique
 
@@ -336,7 +357,6 @@ Les vitesses en graphique ont été mesurées sur un écran virtuel, sans carte 
 
 - `Regle::calculerEtatSuivant()` crée un nouvel objet état par cellule à chaque génération. C'est correct et sans fuite, mais c'est ce qui limite la vitesse sur les très grandes grilles. Amélioration possible : partager une seule instance par état (patron Poids-mouche / Flyweight).
 - `Jeu::executer()` n'est utilisée que par les tests : la boucle du programme est dans `Simulation::lancer()`, pour pouvoir afficher entre deux itérations.
-- Les 12 tests de la partie fichiers ne sont toujours pas dans le dépôt (voir la section « Tests »).
 
 **À faire par le binôme avant le rendu** : la relecture croisée du code, puis l'étiquette de version une fois tout fusionné dans `main` :
 
@@ -344,3 +364,39 @@ Les vitesses en graphique ont été mesurées sur un écran virtuel, sans carte 
 git tag -a v1.0 -m "Version rendue"
 git push origin v1.0
 ```
+
+## Extensions
+
+Les trois bonus de l'énoncé sont des **extensions** : elles sont désactivées par défaut, et on les active en ajoutant leur option à la fin de la commande. Elles se combinent.
+
+| Option | Extension | Documentation |
+|---|---|---|
+| `--obstacles` | cellules obstacles qui ne changent jamais (codes `2` et `3` dans les fichiers) | [docs/extensions/obstacles.md](docs/extensions/obstacles.md) |
+| `--torique` | grille torique : les bords opposés se touchent | [docs/extensions/torique.md](docs/extensions/torique.md) |
+| `--motifs` | en mode graphique, poser des motifs pré-programmés au clavier, sous la souris | [docs/extensions/motifs.md](docs/extensions/motifs.md) |
+
+```bash
+./jeu_de_la_vie exemples/extensions/obstacles.txt graphique --obstacles
+./jeu_de_la_vie exemples/extensions/torique.txt graphique --torique
+./jeu_de_la_vie exemples/extensions/vide_50x80.txt graphique 100000 --motifs
+./jeu_de_la_vie exemples/extensions/obstacles.txt graphique --obstacles --torique
+```
+
+Une option inconnue est refusée avec un message. `./jeu_de_la_vie` sans argument liste les extensions réellement compilées.
+
+### Comment elles sont séparées du programme de base
+
+- **Dossiers séparés** : chaque extension a son dossier `include/extensions/<nom>/` et `src/extensions/<nom>/`, ses tests dans `src/tests/extensions/`, ses exemples dans `exemples/extensions/` et sa page dans `docs/extensions/`.
+- **Inscription automatique** : chaque extension implémente l'interface `Extension` (`option()`, `description()`, `configurer()`). Son `.cpp` contient une ligne `static const EnregistrementExtension<...> inscription;` qui l'ajoute au `RegistreExtensions` au démarrage. `main` ne connaît aucune extension par son nom : il cherche l'option dans le registre.
+- **Points d'accroche du programme de base** : une extension ne modifie aucune classe, elle règle un `ContexteExtensions` avant le chargement de la grille :
+  - `fabrique` : les codes de cellule acceptés dans les fichiers (utilisé par `--obstacles`) ;
+  - `createurGrille` : la classe de grille créée au chargement (utilisé par `--torique`) ;
+  - `actionsClavier` : des touches supplémentaires en mode graphique (utilisé par `--motifs`) ;
+  - `arretSurStabilite` : continuer même si la grille est stable (utilisé par `--motifs`).
+- **Ajouter ou retirer une extension** : il suffit d'ajouter ou de supprimer ses fichiers. Le Makefile compile tout ce qui se trouve dans `src/extensions/`.
+
+C'est le principe ouvert/fermé (le O de SOLID) appliqué au programme entier : le programme est ouvert à de nouvelles fonctionnalités sans qu'on modifie son code.
+
+### Correction associée : l'animation console
+
+L'animation en console vérifie maintenant la taille réelle de la fenêtre du terminal (`ioctl` avec `TIOCGWINSZ`), au lieu d'une limite fixe de 60 × 100. Avant, dans un terminal trop petit, les grilles s'empilaient au lieu de s'afficher les unes par-dessus les autres.

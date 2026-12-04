@@ -4,6 +4,7 @@
 #include "metier/FabriqueCellule.h"
 #include "metier/Grille.h"
 
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -17,9 +18,14 @@ public:
 
 class GestionnaireFichier {
 public:
+    // Fonction qui crée une grille vide de la bonne classe (Grille par défaut).
+    // Une extension peut la remplacer, par exemple pour créer une grille torique.
+    using CreateurGrille = std::function<std::unique_ptr<Grille>(int nbLignes, int nbColonnes)>;
+
     // La fabrique dit quels codes de cellule sont acceptés dans les fichiers.
-    // Par défaut : '0' (morte) et '1' (vivante).
-    explicit GestionnaireFichier(FabriqueCellule fabrique = FabriqueCellule());
+    // Par défaut : '0' (morte) et '1' (vivante), et une Grille classique.
+    explicit GestionnaireFichier(FabriqueCellule fabrique = FabriqueCellule(),
+                                 CreateurGrille createurGrille = nullptr);
 
     // Lit un fichier au format :
     //   ligne 1     : nbLignes nbColonnes
@@ -38,6 +44,7 @@ public:
 
 private:
     FabriqueCellule fabrique;
+    CreateurGrille createurGrille;
 };
 
 #endif

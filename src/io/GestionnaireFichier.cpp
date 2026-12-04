@@ -76,7 +76,12 @@ std::vector<char> lireLigneMatrice(const std::string& ligne, const std::string& 
 
 }  // namespace
 
-GestionnaireFichier::GestionnaireFichier(FabriqueCellule f) : fabrique(std::move(f)) {}
+GestionnaireFichier::GestionnaireFichier(FabriqueCellule f, CreateurGrille creer)
+    : fabrique(std::move(f)), createurGrille(std::move(creer)) {
+    if (!createurGrille) {
+        createurGrille = [](int nbL, int nbC) { return std::make_unique<Grille>(nbL, nbC); };
+    }
+}
 
 std::unique_ptr<Grille> GestionnaireFichier::chargerGrille(const std::string& chemin) const {
     if (std::filesystem::is_directory(chemin)) {
@@ -109,7 +114,7 @@ std::unique_ptr<Grille> GestionnaireFichier::chargerGrille(const std::string& ch
     }
 
     // 2. La matrice : nbLignes lignes non vides de nbColonnes valeurs.
-    auto grille = std::make_unique<Grille>(nbLignes, nbColonnes);
+    std::unique_ptr<Grille> grille = createurGrille(nbLignes, nbColonnes);
     int lignesLues = 0;
     while (lignesLues < nbLignes && std::getline(fichier, ligne)) {
         ++numLigne;
