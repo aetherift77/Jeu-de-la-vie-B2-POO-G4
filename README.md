@@ -154,6 +154,8 @@ Un oscillateur comme le blinker n'est jamais « stable » au sens du code : il c
 - **`GestionnaireFichier`** lit et écrit les grilles. Il demande à sa fabrique si un code est valide et quelle cellule créer ; pour écrire, il utilise `Cellule::versCaractere()`.
 - **`IVue`** est l'interface commune aux vues : `afficher()`, `gererEvenements()`, `estOuverte()`, `terminer()`. **`VueConsole`** l'implémente : elle écrit un fichier par itération et, dans un terminal, anime la grille sur place. **`VueGraphique`** l'implémente aussi : elle dessine la grille dans une fenêtre SFML et traduit le clavier en ordres pour la `Simulation`. C'est la seule classe du projet qui dépend de SFML.
 - **`Simulation`** contient la boucle principale : elle fait avancer le `Jeu` au rythme du délai, gère la pause et le pas à pas, et prévient la vue. Elle ne connaît que `IVue`, pas la vue réelle.
+- **`ActionClavier`** associe une lettre, une description et une action. `VueGraphique` exécute ces actions sans savoir ce qu'elles font : c'est ainsi que les extensions ajoutent des touches.
+- **`Extension`**, **`RegistreExtensions`** et **`ContexteExtensions`** forment le socle des extensions : chaque extension implémente `Extension`, s'inscrit dans le registre et règle le contexte (types de cellules, type de grille, touches, arrêt sur grille stable). Voir la section « Extensions ».
 - **`TestsUnitaires`** regroupe tous les tests (voir plus bas).
 
 ## Diagrammes
@@ -261,7 +263,7 @@ verifier(testerGrille(grilleDepuis({"000", "111", "000"}),
   - sorties dans `<nom>_out/iteration_1.txt`, `iteration_2.txt`, etc. ;
   - `delaiMs` : pause entre deux itérations (150 ms par défaut quand la grille est animée, 0 sinon).
 - `Makefile` : nouvelle cible `jeu_de_la_vie` (`make` compile le jeu et les tests).
-- Tests de la partie fichiers : **absents du dépôt** (voir la section « Tests »).
+- Tests de la partie fichiers : 12 tests, ajoutés ensuite par la branche `tests-fichiers` (groupe « Lecture et écriture de fichiers », voir la section « Tests »).
 
 ### Erreurs gérées
 
@@ -338,7 +340,7 @@ Rien d'autre ne change : ni `Grille`, ni `GestionnaireFichier`, ni les vues. C'e
 |---|---|
 | Avertissements (`-Wall -Wextra -pedantic`, g++ et clang++) | aucun |
 | Fuites mémoire (`valgrind --leak-check=full` sur les tests et sur le mode console) | 0 erreur, 0 octet perdu |
-| Tests unitaires | 36 réussis, 0 échec |
+| Tests unitaires | 36 réussis, 0 échec à la fin de la phase 5 (75 aujourd'hui, avec les tests de fichiers et des extensions) |
 | Grande grille en graphique (délai 0) | 200 × 200 : environ 120 itérations/s ; 500 × 500 : environ 30 itérations/s |
 | Grande grille en console | 1000 × 1000 : environ 0,15 s par itération |
 | Relecture SOLID | voir ci-dessous |
