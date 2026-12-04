@@ -29,8 +29,17 @@ public:
     // En pause : calcule une seule itération au prochain tour de boucle.
     void demanderUnPas();
 
-    // Vrai si la grille est stable ou si le nombre maximal d'itérations est atteint.
+    // Vrai si le nombre maximal d'itérations est atteint, ou si la grille est stable
+    // (sauf si l'arrêt sur stabilité a été désactivé).
     bool estTerminee() const;
+
+    // true par défaut. Une extension peut le désactiver : par exemple, avec les motifs,
+    // l'utilisateur peut relancer une grille stable en y ajoutant des cellules.
+    void setArretSurStabilite(bool actif);
+
+    // Accès pour les vues et les extensions, entre deux itérations.
+    const Grille& getGrille() const;
+    void placerCellule(int l, int c, std::unique_ptr<Cellule> cellule);
 
 private:
     Jeu jeu;
@@ -39,6 +48,7 @@ private:
     int delaiMs = 0;
     bool enPause = false;
     bool unPasDemande = false;
+    bool arretSurStabilite = true;
 };
 
 #endif

@@ -1,28 +1,29 @@
 #include "controle/Simulation.h"
+#include "extensions/ContexteExtensions.h"
+#include "extensions/RegistreExtensions.h"
 #include "ihm/VueConsole.h"
 #include "ihm/VueGraphique.h"
 #include "io/GestionnaireFichier.h"
 #include "metier/Jeu.h"
 #include "metier/RegleConway.h"
 
-#include <unistd.h>  // isatty : la sortie est-elle un terminal ?
+#include <sys/ioctl.h>  // ioctl : taille de la fenêtre du terminal
+#include <unistd.h>     // isatty : la sortie est-elle un terminal ?
 
 #include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
 const int NB_ITERATIONS_PAR_DEFAUT = 100;
-// Au-delà, la grille ne tient plus dans un terminal : pas d'animation.
-const int ANIMATION_LIGNES_MAX = 60;
-const int ANIMATION_COLONNES_MAX = 100;
 const int DELAI_ANIMATION_PAR_DEFAUT_MS = 150;
 const int DELAI_GRAPHIQUE_PAR_DEFAUT_MS = 100;
 
 void afficherUsage(const std::string& programme) {
-    std::cerr << "Usage : " << programme << " <fichier> [mode] [nbIterations] [delaiMs]\n"
+    std::cerr << "Usage : " << programme << " <fichier> [mode] [nbIterations] [delaiMs] [--extension...]\n"
               << "  fichier       grille de départ, ex. exemples/glider.txt\n"
               << "  mode          console (par défaut) ou graphique\n"
               << "  nbIterations  entier > 0, " << NB_ITERATIONS_PAR_DEFAUT << " par défaut\n"
@@ -31,6 +32,47 @@ void afficherUsage(const std::string& programme) {
               << "Exemples : " << programme << " exemples/glider.txt console 4\n"
               << "           " << programme << " exemples/glider.txt graphique 500 50\n"
               << "En mode graphique : Espace = pause, Haut/Bas = vitesse, N = pas à pas, Echap = quitter\n";
+
+    std::vector<const Extension*> extensions = RegistreExtensions::toutes();
+    std::cerr << "Extensions (désactivées par défaut ; ajouter leur option à la fin de la commande) :";
+    if (extensions.empty()) {
+        std::cerr << " aucune n'est installée\n";
+    } else {
+        std::cerr << "\n";
+        for (const Extension* extension : extensions) {
+            std::cerr << "  " << extension->option() << "  " << extension->description() << "\n";
+        }
+    }
+}
+
+// Arguments séparés en deux : les positionnels (fichier, mode, nbIterations, delaiMs)
+// et les options d'extension, qui commencent par "--".
+struct Arguments {
+    std::vector<std::string> positionnels;
+    std::vector<const Extension*> extensions;
+};
+
+Arguments separerArguments(int argc, char* argv[]) {
+    Arguments arguments;
+    for (int i = 1; i < argc; ++i) {
+        std::string argument = argv[i];
+        if (argument.compare(0, 2, "--") != 0) {
+            arguments.positionnels.push_back(argument);
+            continue;
+        }
+        const Extension* extension = RegistreExtensions::trouver(argument);
+        if (extension == nullptr) {
+            throw std::invalid_argument("extension inconnue : " + argument);
+        }
+        bool dejaActive = false;
+        for (const Extension* active : arguments.extensions) {
+            dejaActive = dejaActive || (active == extension);
+        }
+        if (!dejaActive) {
+            arguments.extensions.push_back(extension);
+        }
+    }
+    return arguments;
 }
 
 // Convertit le texte en entier strictement positif, sinon lève invalid_argument.
@@ -66,38 +108,59 @@ int lireDelai(const std::string& texte) {
 }
 
 // Animation console : seulement si la sortie est un vrai terminal (pas une
-// redirection vers un fichier) et si la grille y tient.
+// redirection vers un fichier) et si la grille tient dans sa fenêtre actuelle.
+// Chaque case prend 2 caractères ("# "), et il faut 2 lignes de plus pour le texte.
 bool consolePeutAnimer(const Grille& grille) {
-    return isatty(STDOUT_FILENO)
-           && grille.getNbLignes() <= ANIMATION_LIGNES_MAX
-           && grille.getNbColonnes() <= ANIMATION_COLONNES_MAX;
+    if (!isatty(STDOUT_FILENO)) {
+        return false;
+    }
+    winsize taille{};
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &taille) != 0 || taille.ws_row == 0 || taille.ws_col == 0) {
+        return false;  // taille inconnue : on ne prend pas le risque de mélanger l'affichage
+    }
+    return grille.getNbLignes() + 2 <= taille.ws_row && 2 * grille.getNbColonnes() <= taille.ws_col;
 }
 
 // Crée la vue demandée. C'est le seul endroit du programme qui connaît
 // les vues concrètes : Simulation ne manipule que l'interface IVue.
 std::unique_ptr<IVue> creerVue(const std::string& mode, const std::string& cheminEntree,
                                const GestionnaireFichier& gestionnaire, const Grille& grille,
-                               bool animationConsole) {
+                               bool animationConsole, const ContexteExtensions& contexte) {
     if (mode == "graphique") {
         int taille = VueGraphique::tailleCelluleConseillee(grille.getNbLignes(), grille.getNbColonnes());
-        return std::make_unique<VueGraphique>(grille.getNbLignes(), grille.getNbColonnes(), taille);
+        auto vue = std::make_unique<VueGraphique>(grille.getNbLignes(), grille.getNbColonnes(), taille);
+        for (const ActionClavier& action : contexte.actionsClavier) {
+            vue->ajouterActionClavier(action);
+            std::cout << "  Touche " << action.touche << " : " << action.description << "\n";
+        }
+        return vue;
     }
     // Console : une sortie par itération dans <nom_du_fichier>_out/.
     std::string dossier = GestionnaireFichier::creerDossierSortie(cheminEntree);
     return std::make_unique<VueConsole>(dossier, gestionnaire, animationConsole);
 }
 
-void lancerSimulation(const std::string& cheminEntree, const std::string& mode,
-                      int nbIterations, int delaiDemande) {
-    GestionnaireFichier gestionnaire;
+void lancerSimulation(const std::string& cheminEntree, const std::string& mode, int nbIterations,
+                      int delaiDemande, const std::vector<const Extension*>& extensions) {
+    // 1. Configuration par défaut, puis chaque extension active la modifie.
+    ContexteExtensions contexte;
+    contexte.mode = mode;
+    for (const Extension* extension : extensions) {
+        std::cout << "Extension active : " << extension->option() << " (" << extension->description() << ")\n";
+        extension->configurer(contexte);
+    }
+
+    // 2. Chargement de la grille avec les types de cellules et de grille choisis.
+    GestionnaireFichier gestionnaire(contexte.fabrique, contexte.createurGrille);
     std::unique_ptr<Grille> grille = gestionnaire.chargerGrille(cheminEntree);
     std::cout << "Grille chargée : " << grille->getNbLignes() << " x " << grille->getNbColonnes() << "\n";
 
     bool animation = (mode == "console") && consolePeutAnimer(*grille);
-    std::unique_ptr<IVue> vue = creerVue(mode, cheminEntree, gestionnaire, *grille, animation);
+    std::unique_ptr<IVue> vue = creerVue(mode, cheminEntree, gestionnaire, *grille, animation, contexte);
 
     Jeu jeu(std::move(grille), std::make_unique<RegleConway>());
     Simulation simulation(std::move(jeu), std::move(vue), nbIterations);
+    simulation.setArretSurStabilite(contexte.arretSurStabilite);
     if (delaiDemande >= 0) {
         simulation.setDelai(delaiDemande);
     } else if (mode == "graphique") {
@@ -112,20 +175,30 @@ void lancerSimulation(const std::string& cheminEntree, const std::string& mode,
 
 int main(int argc, char* argv[]) {
     std::string programme = argv[0];
-    if (argc < 2 || argc > 5) {
+
+    Arguments arguments;
+    try {
+        arguments = separerArguments(argc, argv);
+    } catch (const std::exception& e) {
+        std::cerr << "Erreur : " << e.what() << "\n";
+        afficherUsage(programme);
+        return 1;
+    }
+    const std::vector<std::string>& pos = arguments.positionnels;
+    if (pos.empty() || pos.size() > 4) {
         afficherUsage(programme);
         return 1;
     }
 
-    std::string chemin = argv[1];
-    std::string mode = (argc >= 3) ? argv[2] : "console";
+    std::string chemin = pos[0];
+    std::string mode = (pos.size() >= 2) ? pos[1] : "console";
 
     try {
-        int nbIterations = (argc >= 4) ? lireNbIterations(argv[3]) : NB_ITERATIONS_PAR_DEFAUT;
-        int delai = (argc >= 5) ? lireDelai(argv[4]) : -1;  // -1 = valeur par défaut du mode
+        int nbIterations = (pos.size() >= 3) ? lireNbIterations(pos[2]) : NB_ITERATIONS_PAR_DEFAUT;
+        int delai = (pos.size() >= 4) ? lireDelai(pos[3]) : -1;  // -1 = valeur par défaut du mode
 
         if (mode == "console" || mode == "graphique") {
-            lancerSimulation(chemin, mode, nbIterations, delai);
+            lancerSimulation(chemin, mode, nbIterations, delai, arguments.extensions);
         } else {
             std::cerr << "Erreur : mode inconnu \"" << mode << "\" (attendu : console ou graphique).\n";
             afficherUsage(programme);

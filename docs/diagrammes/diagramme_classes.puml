@@ -1,5 +1,5 @@
 @startuml diagramme_classes
-title <b>Jeu de la vie — Diagramme de classes</b>\n<size:11>Classes jaunes «extension» = bonus prévus (grille torique, obstacles, motifs). La logique métier ne dépend jamais de SFML : seule VueGraphique l'utilise.</size>
+title <b>Jeu de la vie — Diagramme de classes</b>\n<size:11>Programme de base et socle des extensions. Les trois extensions (obstacles, grille torique, motifs) ont leur propre diagramme : diagramme_extensions.png. La logique métier ne dépend jamais de SFML : seule VueGraphique l'utilise.</size>
 
 ' ---- Style : proche du diagramme d'origine ----
 hide circle
@@ -42,6 +42,7 @@ package "Contrôle" {
     - delaiMs : int
     - enPause : bool
     - unPasDemande : bool
+    - arretSurStabilite : bool
     + Simulation(jeu : Jeu, vue : unique_ptr<IVue>, nbIterationsMax : int)
     + lancer() : void
     + setDelai(ms : int) : void
@@ -50,7 +51,9 @@ package "Contrôle" {
     + estEnPause() const : bool
     + demanderUnPas() : void
     + estTerminee() const : bool
-    + ajouterMotif(motif : const Motif&, l : int, c : int) : void  «extension»
+    + setArretSurStabilite(actif : bool) : void
+    + getGrille() const : const Grille&
+    + placerCellule(l : int, c : int, cellule : unique_ptr<Cellule>) : void
   }
 }
 
@@ -81,15 +84,23 @@ package "Présentation (IHM)" {
     - iteration : int
     - delaiMs : int
     - enPause : bool
+    - actionsClavier : vector<ActionClavier>
     + VueGraphique(nbLignes : int, nbColonnes : int, tailleCellule : int)
     + afficher(jeu : const Jeu&) : void
     + gererEvenements(simulation : Simulation&) : void
     + estOuverte() const : bool
     + terminer(jeu : const Jeu&) : void
+    + ajouterActionClavier(action : ActionClavier) : void
     + {static} tailleCelluleConseillee(nbLignes : int, nbColonnes : int) : int
     - dessiner(grille : const Grille&) : void
     - mettreAJourTitre(etat : const string&) : void
     - couleur(cellule : const Cellule&) const : sf::Color
+    - executerActionClavier(touche : char, simulation : Simulation&) : bool
+  }
+  class ActionClavier <<struct>> {
+    + touche : char
+    + description : string
+    + executer : function<void(Simulation&, int, int)>
   }
 }
 
@@ -99,7 +110,8 @@ package "Entrées / Sorties" {
   }
   class GestionnaireFichier {
     - fabrique : FabriqueCellule
-    + GestionnaireFichier(fabrique : FabriqueCellule)
+    - createurGrille : CreateurGrille
+    + GestionnaireFichier(fabrique : FabriqueCellule, createurGrille : CreateurGrille)
     + chargerGrille(chemin : const string&) const : unique_ptr<Grille>
     + sauvegarderGrille(grille : const Grille&, chemin : const string&) const : void
     + {static} creerDossierSortie(cheminEntree : const string&) : string
@@ -115,6 +127,7 @@ package "Logique métier" {
     + Jeu(grille : unique_ptr<Grille>, regle : unique_ptr<Regle>)
     + iterer() : bool
     + executer(nbIterations : int) : void
+    + placerCellule(l : int, c : int, cellule : unique_ptr<Cellule>) : void
     + estStable() const : bool
     + getIteration() const : int
     + getGrille() const : const Grille&
@@ -130,13 +143,9 @@ package "Logique métier" {
     + placerCellule(l : int, c : int, cellule : unique_ptr<Cellule>) : void
     + compterVoisinesVivantes(l : int, c : int) const : int  «virtual»
     + calculerGenerationSuivante(regle : const Regle&) : bool
-    + placerMotif(motif : const Motif&, l : int, c : int) : void  «extension»
     + operator==(autre : const Grille&) const : bool
     + operator!=(autre : const Grille&) const : bool
     # verifierPosition(l : int, c : int) const : void
-  }
-  class GrilleTorique <<extension>> {
-    + compterVoisinesVivantes(l : int, c : int) const : int
   }
   class Cellule {
     # etat : unique_ptr<EtatCellule>
@@ -147,11 +156,6 @@ package "Logique métier" {
     + appliquerEtatSuivant() : bool
     + estObstacle() const : bool  «virtual»
     + versCaractere() const : char  «virtual»
-  }
-  class CelluleObstacle <<extension>> {
-    + preparerEtatSuivant(regle : const Regle&, nbVoisines : int) : void
-    + estObstacle() const : bool
-    + versCaractere() const : char
   }
   class FabriqueCellule {
     - createurs : map<char, function<unique_ptr<Cellule>()>>
@@ -174,11 +178,27 @@ package "Logique métier" {
   class RegleConway {
     + calculerEtatSuivant(etat : const EtatCellule&, nbVoisines : int) const : unique_ptr<EtatCellule>
   }
-  class Motif <<extension>> {
-    - nom : string
-    - cellulesVivantes : vector<pair<int,int>>
-    + getCellules() const : const vector<pair<int,int>>&
+}
+
+package "Socle des extensions" {
+  interface Extension <<interface>> {
+    + {abstract} option() const : string
+    + {abstract} description() const : string
+    + {abstract} configurer(contexte : ContexteExtensions&) const : void
   }
+  class RegistreExtensions {
+    + {static} enregistrer(extension : unique_ptr<Extension>) : void
+    + {static} trouver(option : const string&) : const Extension*
+    + {static} toutes() : vector<const Extension*>
+  }
+  class ContexteExtensions <<struct>> {
+    + mode : string
+    + fabrique : FabriqueCellule
+    + createurGrille : CreateurGrille
+    + arretSurStabilite : bool
+    + actionsClavier : vector<ActionClavier>
+  }
+  note "Obstacles, grille torique et motifs\nimplémentent Extension :\nvoir diagramme_extensions.png" as NoteExt
 }
 
 package "Tests" {
@@ -186,6 +206,9 @@ package "Tests" {
     + {static} testerGrille(initiale : unique_ptr<Grille>, attendue : const Grille&, nbIterations : int) : bool
     + {static} lancerTous() : void
     + {static} getNbEchecs() : int
+    + {static} grilleDepuis(lignes : vector<string>, fabrique : FabriqueCellule, creerGrille : CreateurGrille) : unique_ptr<Grille>
+    + {static} verifier(condition : bool, nom : string) : void
+    + {static} enregistrerTestsExtension(nom : string, fonction : void(*)()) : bool
   }
 }
 
@@ -204,14 +227,18 @@ FabriqueCellule ..> Cellule : crée
 Jeu *-- "1" Grille
 Jeu *-- "1" Regle
 Grille *-- "1..*" Cellule
-Grille <|-- GrilleTorique
-Cellule <|-- CelluleObstacle
 Cellule *-- "1..2" EtatCellule
 Cellule ..> Regle : utilise
 Regle <|-- RegleConway
 Regle ..> EtatCellule : crée
 EtatCellule <|-- EtatVivant
 EtatCellule <|-- EtatMort
-Grille ..> Motif : utilise
 TestsUnitaires ..> Jeu : utilise
+VueGraphique o-- "*" ActionClavier
+ActionClavier ..> Simulation : agit sur
+RegistreExtensions o-- "*" Extension
+Extension ..> ContexteExtensions : configure
+ContexteExtensions *-- FabriqueCellule
+ContexteExtensions *-- "*" ActionClavier
+NoteExt .. Extension
 @enduml

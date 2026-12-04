@@ -81,5 +81,17 @@ void Simulation::demanderUnPas() {
 }
 
 bool Simulation::estTerminee() const {
-    return jeu.estStable() || jeu.getIteration() >= nbIterationsMax;
+    return (arretSurStabilite && jeu.estStable()) || jeu.getIteration() >= nbIterationsMax;
+}
+
+void Simulation::setArretSurStabilite(bool actif) {
+    arretSurStabilite = actif;
+}
+
+const Grille& Simulation::getGrille() const {
+    return jeu.getGrille();
+}
+
+void Simulation::placerCellule(int l, int c, std::unique_ptr<Cellule> cellule) {
+    jeu.placerCellule(l, c, std::move(cellule));
 }

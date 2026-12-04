@@ -17,6 +17,11 @@ bool Jeu::iterer() {
     return grilleModifiee;
 }
 
+void Jeu::placerCellule(int l, int c, std::unique_ptr<Cellule> cellule) {
+    grille->placerCellule(l, c, std::move(cellule));
+    stable = false;
+}
+
 void Jeu::executer(int nbIterations) {
     for (int i = 0; i < nbIterations && !stable; ++i) {
         iterer();

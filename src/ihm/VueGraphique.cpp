@@ -6,6 +6,7 @@
 #include "metier/Jeu.h"
 
 #include <algorithm>
+#include <utility>
 #include <stdexcept>
 
 namespace {
@@ -17,7 +18,8 @@ const int DELAI_MAX_MS = 2000;
 
 const sf::Color COULEUR_FOND(25, 25, 35);
 const sf::Color COULEUR_VIVANTE(235, 235, 235);
-const sf::Color COULEUR_SPECIALE(200, 90, 90);  // types de cellules ajoutés (obstacles...)
+const sf::Color COULEUR_SPECIALE_VIVANTE(220, 80, 80);  // types ajoutés (obstacles...), vivants
+const sf::Color COULEUR_SPECIALE_MORTE(110, 60, 60);    // types ajoutés, morts
 }  // namespace
 
 VueGraphique::VueGraphique(int nbLignes, int nbColonnes, int taille)
@@ -72,6 +74,10 @@ void VueGraphique::gererEvenements(Simulation& simulation) {
                 simulation.demanderUnPas();
                 break;
             default:
+                if (evenement.key.code >= sf::Keyboard::A && evenement.key.code <= sf::Keyboard::Z) {
+                    char lettre = static_cast<char>('A' + (evenement.key.code - sf::Keyboard::A));
+                    executerActionClavier(lettre, simulation);
+                }
                 break;
         }
     }
@@ -82,6 +88,42 @@ void VueGraphique::gererEvenements(Simulation& simulation) {
         delaiMs = simulation.getDelai();
         mettreAJourTitre(enPause ? "PAUSE" : "");
     }
+}
+
+void VueGraphique::ajouterActionClavier(ActionClavier action) {
+    if (action.touche < 'A' || action.touche > 'Z' || action.touche == 'N') {
+        throw std::invalid_argument(std::string("touche d'action invalide : '") + action.touche + "'");
+    }
+    for (const ActionClavier& existante : actionsClavier) {
+        if (existante.touche == action.touche) {
+            throw std::invalid_argument(std::string("la touche '") + action.touche + "' est déjà utilisée");
+        }
+    }
+    if (!action.executer) {
+        throw std::invalid_argument("une action clavier doit avoir une fonction à exécuter");
+    }
+    actionsClavier.push_back(std::move(action));
+}
+
+bool VueGraphique::executerActionClavier(char touche, Simulation& simulation) {
+    for (const ActionClavier& action : actionsClavier) {
+        if (action.touche != touche) {
+            continue;
+        }
+        const Grille& grille = simulation.getGrille();
+        // Case sous la souris ; centre de la grille si la souris est hors de la fenêtre.
+        sf::Vector2i souris = sf::Mouse::getPosition(fenetre);
+        int ligne = souris.y / tailleCellule;
+        int colonne = souris.x / tailleCellule;
+        if (ligne < 0 || ligne >= grille.getNbLignes() || colonne < 0 || colonne >= grille.getNbColonnes()) {
+            ligne = grille.getNbLignes() / 2;
+            colonne = grille.getNbColonnes() / 2;
+        }
+        action.executer(simulation, ligne, colonne);
+        dessiner(simulation.getGrille());  // montre tout de suite le changement, même en pause
+        return true;
+    }
+    return false;
 }
 
 bool VueGraphique::estOuverte() const {
@@ -112,7 +154,7 @@ void VueGraphique::terminer(const Jeu& jeu) {
 
 sf::Color VueGraphique::couleur(const Cellule& cellule) const {
     if (cellule.estObstacle()) {
-        return COULEUR_SPECIALE;
+        return cellule.estVivante() ? COULEUR_SPECIALE_VIVANTE : COULEUR_SPECIALE_MORTE;
     }
     return cellule.estVivante() ? COULEUR_VIVANTE : sf::Color::Transparent;
 }
